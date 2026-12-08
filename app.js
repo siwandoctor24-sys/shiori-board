@@ -6,7 +6,7 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
-  getDatabase, ref, onValue, push, serverTimestamp, query, limitToLast,
+  getDatabase, ref, onValue, push, serverTimestamp, query, limitToLast, limitToFirst, get,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 import { firebaseConfig } from "./config.js";
 
@@ -152,10 +152,48 @@ function route() {
 }
 
 // ---- 칠판 목록 ----
+// Firebase push 키 앞 8글자 = 만든 시각(밀리초). 원장님 첫 글 키로 '만든 날'을 안다 (K 6651)
+const PUSH_CHARS = "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz";
+function pushKeyTime(k) {
+  if (typeof k !== "string" || k.length < 8) return null;
+  let t = 0;
+  for (let i = 0; i < 8; i++) {
+    const n = PUSH_CHARS.indexOf(k[i]);
+    if (n < 0) return null;
+    t = t * 64 + n;
+  }
+  return t;
+}
+async function lastTs(path) {
+  const s = await get(query(ref(db, path), limitToLast(1)));
+  let t = 0;
+  s.forEach((c) => { const v = c.val(); if (v && typeof v.ts === "number") t = v.ts; });
+  return t;
+}
+// 만든 날 = 원장님 첫 글 시각 / 최근 = 원장님 글·시오리 답·칠판 내용·제목 중 가장 늦은 시각
+async function boardTimes(key, titleTs) {
+  let created = null;
+  let updated = typeof titleTs === "number" ? titleTs : 0;
+  try {
+    const first = await get(query(ref(db, `k_msgs/${key}`), limitToFirst(1)));
+    first.forEach((c) => { created = pushKeyTime(c.key); });
+  } catch (_) { /* 읽기 실패 → 빈칸 */ }
+  for (const p of [`k_msgs/${key}`, `shiori/rooms/${key}/replies`]) {
+    try { updated = Math.max(updated, await lastTs(p)); } catch (_) { /* 무시 */ }
+  }
+  try {
+    const c = await get(ref(db, `shiori/rooms/${key}/content/ts`));
+    if (typeof c.val() === "number") updated = Math.max(updated, c.val());
+  } catch (_) { /* 무시 */ }
+  return { created, updated: updated || null };
+}
+
+let listGen = 0;
 function openList() {
   show("list-view");
   const list = $("board-list");
   viewUnsubs.push(onValue(ref(db, "shiori/boards"), (snap) => {
+    const gen = ++listGen;
     const items = [];
     snap.forEach((child) => {
       const key = child.key;
@@ -174,22 +212,55 @@ function openList() {
       t.className = "board-title";
       t.textContent = it.title;
       const d = document.createElement("span");
-      d.className = "muted small";
+      d.className = "muted small board-times";
       d.textContent = fmtTime(it.ts);
       a.append(t, d);
       li.append(a);
       list.append(li);
+      boardTimes(it.key, it.ts).then(({ created, updated }) => {
+        if (gen !== listGen) return;           // 목록이 새로 그려졌으면 버림
+        const parts = [];
+        if (created) parts.push("만든 " + fmtTime(created));
+        if (updated) parts.push("최근 " + fmtTime(updated));
+        if (parts.length) d.textContent = parts.join(" · ");
+      });
     }
     $("board-empty").hidden = items.length > 0;
   }, onReadError));
 }
 
+// 새 칠판 만들기 (K 6650): 이름은 한글 그대로. 칠판 번호는 자동(b + 날짜시각),
+// 원장님이 누른 '만들기'로 첫 글 "📌 새 칠판: 이름"을 보냄 → 장치가 목록에 올리고 시오리가 제목을 그 이름으로.
+function newBoardKey() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `b${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
 $("new-board").addEventListener("submit", (e) => {
   e.preventDefault();
-  const name = $("new-board-name").value.trim();
-  if (!BOARD_NAME.test(name)) return;
-  $("new-board-name").value = "";
-  location.hash = "#/b/" + encodeURIComponent(name);
+  const err = $("new-board-error");
+  err.hidden = true;
+  const name = $("new-board-name").value.trim().replace(/\s+/g, " ");
+  if (!name || !currentUser) return;
+  if (name.length > 40) {
+    err.textContent = "이름은 40자까지예요.";
+    err.hidden = false;
+    return;
+  }
+  const key = newBoardKey();
+  if (!BOARD_NAME.test(key)) return;
+  const btn = $("new-board-btn");
+  btn.disabled = true;
+  push(ref(db, `k_msgs/${key}`), { text: "📌 새 칠판: " + name, ts: serverTimestamp(), uid: currentUser.uid })
+    .then(() => {
+      $("new-board-name").value = "";
+      location.hash = "#/b/" + encodeURIComponent(key);
+    })
+    .catch((e2) => {
+      err.textContent = isDenied(e2) ? "이 계정으로는 만들 수 없어요." : "만들지 못했어요. 다시 눌러 주세요.";
+      err.hidden = false;
+    })
+    .finally(() => { btn.disabled = false; });
 });
 
 // ---- 칠판 방 ----

@@ -11,8 +11,8 @@
   <!-- 탭·북마크 아이콘: 쪽빛 둥근 칸에 흰 栞. 새 파일 없이 data: 로 (CSP img-src data: 허용, K 6647) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2334466b'/%3E%3Ctext x='32' y='47' font-size='42' text-anchor='middle' fill='%23ffffff' font-family='Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif'%3E%E6%A0%9E%3C/text%3E%3C/svg%3E">
   <!-- ?v= 는 고칠 때마다 올린다: 브라우저가 옛 css·js 저장본을 새 html과 섞어 쓰지 않게 (K 6628) -->
-  <link rel="stylesheet" href="style.css?v=20261208-3">
-  <script type="module" src="app.js?v=20261208-3"></script>
+  <link rel="stylesheet" href="style.css?v=20261208-4">
+  <script type="module" src="app.js?v=20261208-4"></script>
 </head>
 <body>
   <header class="topbar">
@@ -50,13 +50,14 @@
       <div class="list-wrap">
         <h2 class="section-title">칠판</h2>
         <ul id="board-list" class="board-list"></ul>
-        <p id="board-empty" class="muted" hidden>아직 칠판이 없어요. 아래에서 새 칠판 이름을 넣고 첫 글을 쓰면 만들어져요.</p>
+        <p id="board-empty" class="muted" hidden>아직 칠판이 없어요. 아래에서 새 칠판을 만들어 보세요.</p>
         <form id="new-board" class="new-board" autocomplete="off">
-          <label for="new-board-name" class="muted small">새 칠판 이름 (영문·숫자·-·_ , 40자까지)</label>
+          <label for="new-board-name" class="muted small">새 칠판 이름 (한글 OK, 40자까지)</label>
           <div class="row">
-            <input id="new-board-name" type="text" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="예: hallmarks" pattern="[A-Za-z0-9_-]{1,40}" required>
-            <button class="btn" type="submit">열기</button>
+            <input id="new-board-name" type="text" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="예: 노화 논문 2편" required>
+            <button id="new-board-btn" class="btn btn-primary" type="submit">만들기</button>
           </div>
+          <p id="new-board-error" class="error small" hidden></p>
         </form>
       </div>
     </section>
