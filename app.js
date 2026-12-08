@@ -477,8 +477,13 @@ window.addEventListener("message", (e) => {
       : "칠판에서 넣은 글이에요 — 읽어 보고 Enter로 보내 주세요" + (key ? " (답은 칠판 팝업에)" : "");
     note.hidden = false;
     growInput();
+    try { window.focus(); } catch (_) { /* 무시 */ }
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
+    // 웹 페이지는 마우스 화살표를 못 옮김 → 글 쓰는 자리(커서)를 입력창에 두고 잠깐 빛나게 (K 6693)
+    input.classList.remove("glow");
+    void input.offsetWidth;
+    input.classList.add("glow");
   }
 });
 

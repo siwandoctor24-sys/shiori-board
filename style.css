@@ -217,6 +217,8 @@ main { flex: 1; display: flex; min-height: 0; }
   border-top: 1px solid var(--line);
 }
 /* 쓰는 양 따라 커짐 (K 6682): 빈 칸 1줄, 최대 화면 1/3, 넘으면 안에서 스크롤 — 높이는 app.js 가 맞춤 */
+.chat-form textarea.glow { animation: wb-glow 1.6s ease-out 1; }
+@keyframes wb-glow { 0%, 40% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .chat-form textarea { resize: none; min-height: 44px; max-height: 33vh; overflow-y: auto; border-radius: 22px; padding: 10px 16px; line-height: 1.5; }
 /* 칠판 버튼 줄: 입력창 바로 위 작은 알약들 (K 6650) */
 .board-tools {
