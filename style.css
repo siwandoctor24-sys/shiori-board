@@ -161,7 +161,7 @@ main { flex: 1; display: flex; min-height: 0; }
 
 /* PC(가로·넓은 화면) = 왼쪽 칠판 / 오른쪽 대화칸 */
 @media (min-width: 900px) and (orientation: landscape) {
-  .room { grid-template-rows: none; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); }
+  .room { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) clamp(260px, 24vw, 360px); }
   .chat-pane { border-top: 0; border-left: 1px solid var(--line); }
 }
 
