@@ -11,8 +11,8 @@
   <!-- 탭·북마크 아이콘: 쪽빛 둥근 칸에 흰 栞. 새 파일 없이 data: 로 (CSP img-src data: 허용, K 6647) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2334466b'/%3E%3Ctext x='32' y='47' font-size='42' text-anchor='middle' fill='%23ffffff' font-family='Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif'%3E%E6%A0%9E%3C/text%3E%3C/svg%3E">
   <!-- ?v= 는 고칠 때마다 올린다: 브라우저가 옛 css·js 저장본을 새 html과 섞어 쓰지 않게 (K 6628) -->
-  <link rel="stylesheet" href="style.css?v=20261208-5">
-  <script type="module" src="app.js?v=20261208-5"></script>
+  <link rel="stylesheet" href="style.css?v=20261208-6">
+  <script type="module" src="app.js?v=20261208-6"></script>
 </head>
 <body>
   <header class="topbar">
@@ -80,7 +80,7 @@
         <div id="board-tools" class="board-tools" role="toolbar" aria-label="칠판 버튼" hidden></div>
         <p id="fill-note" class="fill-note" hidden>칠판에서 넣은 글이에요 — 읽어 보고 Enter로 보내 주세요</p>
         <form id="chat-form" class="chat-form" autocomplete="off">
-          <textarea id="chat-input" rows="2" maxlength="20000" placeholder="시오리에게 (Enter 보내기 · Shift+Enter 줄바꿈)"></textarea>
+          <textarea id="chat-input" rows="1" maxlength="20000" placeholder="시오리에게 (Enter 보내기 · Shift+Enter 줄바꿈)"></textarea>
           <button id="chat-send" class="send-btn" type="submit" aria-label="보내기" title="보내기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l-.02 6.53L15 12 3.38 13.87z" fill="currentColor"/></svg></button>
         </form>
         <p id="chat-error" class="error small" hidden></p>

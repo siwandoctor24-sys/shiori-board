@@ -216,7 +216,8 @@ main { flex: 1; display: flex; min-height: 0; }
   padding-bottom: max(10px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
-.chat-form textarea { resize: vertical; min-height: 44px; max-height: 40vh; border-radius: 22px; padding: 10px 16px; }
+/* 쓰는 양 따라 커짐 (K 6682): 빈 칸 1줄, 최대 화면 1/3, 넘으면 안에서 스크롤 — 높이는 app.js 가 맞춤 */
+.chat-form textarea { resize: none; min-height: 44px; max-height: 33vh; overflow-y: auto; border-radius: 22px; padding: 10px 16px; line-height: 1.5; }
 /* 칠판 버튼 줄: 입력창 바로 위 작은 알약들 (K 6650) */
 .board-tools {
   display: flex;

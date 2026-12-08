@@ -317,7 +317,19 @@ function renderChat(msgs) {
   const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   const arr = [...msgs.values()].sort((a, b) => (a.ts - b.ts) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   log.replaceChildren();
+  const qa = [];
   for (const m of arr) {
+    // 칠판 문답 모으기 (K 6682): 원장님 〔칠판 질문 키〕 / 시오리 〔칠판 답 키〕
+    let shown = m.text;
+    const mm = (m.who === "k" ? Q_RE : A_RE).exec(m.text);
+    if (mm) {
+      const body = m.text.slice(mm[0].length);
+      qa.push({ key: mm[1], who: m.who, text: body.slice(0, MAX_TEXT), ts: m.ts });
+      if (m.who === "s") {   // 시오리 답 전문은 칠판(팝업·문장 아래)에, 대화칸엔 한 줄만
+        const first = body.split("\n").find((l) => l.trim()) || "";
+        shown = "📘 칠판에 답했어요 (" + (mm[1].startsWith("w:") ? "단어·표현 팝업" : "문장 아래") + ") — " + first.slice(0, 60) + (first.length > 60 ? "…" : "");
+      }
+    }
     const li = document.createElement("li");
     li.className = "msg " + (m.who === "k" ? "msg-k" : "msg-s");
     const meta = document.createElement("div");
@@ -325,11 +337,13 @@ function renderChat(msgs) {
     meta.textContent = (m.who === "k" ? "원장님" : "시오리") + " · " + fmtTime(m.ts);
     const body = document.createElement("div");
     body.className = "msg-body";
-    body.textContent = m.text;   // 글자로만 (웹 코드로 해석하지 않음)
+    body.textContent = shown;   // 글자로만 (웹 코드로 해석하지 않음)
     li.append(meta, body);
     log.append(li);
   }
   if (nearBottom) log.scrollTop = log.scrollHeight;
+  boardQA = qa;
+  sendQA();
 }
 
 // 칠판 내용 → 칸막이 창 frame.html (K 6650·6655, 결정 0070).
@@ -337,12 +351,18 @@ function renderChat(msgs) {
 // 자기 CSP 로 인터넷 연결도 막혀 있다. 칠판 속 스크립트(학습기 단어·난이도·회차 등)는 거기서만 돈다.
 // 칠판 ↔ 이 화면 말은 sb-* 뿐: 칠판 → 버튼 목록(sb-buttons)·입력창에 글 넣기(sb-fill, 보내기는 원장님 Enter) / 이 화면 → 버튼 눌림(sb-press)
 // 아래 다리(window.sb)를 칠판 내용 앞에 붙여 준다.
+// (K 6682) 바깥 → 칠판: sb-answers(이 방의 칠판 문답 — 원장님 〔칠판 질문 키〕 글과 시오리 〔칠판 답 키〕 글, 글자 데이터만) · sb-key(Esc)
+// 칠판 → 바깥: sb-fill 에 키(w:단어 / s:문장) 를 붙일 수 있음 · sb-want(문답 다시 보내 줘)
 const SB_BRIDGE =
-  "<script>(function(){var P=window.parent,h=null;" +
+  "<script>(function(){var P=window.parent,O='https://siwandoctor24-sys.github.io',h=null,ha=null,hk=null,last=null;" +
   "window.sb={buttons:function(l){P.postMessage({t:'sb-buttons',buttons:l},'*')}," +
-  "onPress:function(f){h=f},fill:function(x){P.postMessage({t:'sb-fill',text:String(x)},'*')}};" +
-  "window.addEventListener('message',function(e){if(e.source!==P)return;var d=e.data;" +
-  "if(d&&d.t==='sb-press'&&typeof d.id==='string'&&h)h(d.id)});})();<\/script>";
+  "onPress:function(f){h=f},fill:function(x,k){P.postMessage({t:'sb-fill',text:String(x),key:k?String(k):''},'*')}," +
+  "onAnswers:function(f){ha=f;if(last)f(last)},onKey:function(f){hk=f}};" +
+  "window.addEventListener('message',function(e){if(e.source!==P||e.origin!==O)return;var d=e.data;if(!d)return;" +
+  "if(d.t==='sb-press'&&typeof d.id==='string'&&h)h(d.id);" +
+  "else if(d.t==='sb-answers'&&Array.isArray(d.items)){last=d.items;if(ha)ha(d.items)}" +
+  "else if(d.t==='sb-key'&&typeof d.key==='string'&&hk)hk(d.key)});" +
+  "P.postMessage({t:'sb-want'},'*');})();<\/script>";
 // CSP 를 내용 안에도 한 겹 더(frame.html 것이 document.write 뒤 빠지는 브라우저가 있어도 인터넷 연결은 막히게, 지안 6655 🟡2)
 const BOARD_HEAD =
   '<!doctype html><html><head><meta charset="utf-8">' +
@@ -360,7 +380,26 @@ const BOARD_HEAD =
 const BOARD_TAIL = "</body></html>";
 
 const FILL_MARK = "〔칠판 질문〕 ";
-const FRAME_URL ="frame.html?v=20261208-5";
+const QA_KEY = /^[ws]:[A-Za-z0-9_.-]{1,40}$/;          // w:단어키 / s:문장키
+const Q_RE = /^〔칠판 질문 ([ws]:[A-Za-z0-9_.-]{1,40})〕[ \t]*/;
+const A_RE = /^〔칠판 답 ([ws]:[A-Za-z0-9_.-]{1,40})〕[ \t]*\n?/;
+const FRAME_URL ="frame.html?v=20261208-6";
+let boardQA = [];            // 이 방의 칠판 문답 (renderChat 이 모음) → 칠판 칸에 건네줌
+let lastFill = null;         // 칠판이 마지막으로 넣은 글 — 입력창이 이 글 그대로일 때만 새 질문으로 바꿈 (지안 6687 🟡1)
+let lastWant = 0;
+
+function sendQA() {
+  const w = $("board-frame").contentWindow;
+  if (w) w.postMessage({ t: "sb-answers", items: boardQA }, "*");
+}
+
+// 입력창 높이: 쓰는 양 따라 (K 6682)
+function growInput() {
+  const el = $("chat-input");
+  el.style.height = "auto";
+  const max = Math.round(window.innerHeight / 3);
+  el.style.height = Math.min(el.scrollHeight + 2, max) + "px";
+}
 let pendingBoard = null;     // frame.html 이 준비되면 보낼 문서
 function setBoardHtml(html) {
   const frame = $("board-frame");
@@ -412,22 +451,34 @@ window.addEventListener("message", (e) => {
   if (!d || typeof d.t !== "string") return;
   if (d.t === "sb-ready") {
     if (pendingBoard !== null) frame.contentWindow.postMessage({ t: "sb-load", html: pendingBoard }, "*");
+  } else if (d.t === "sb-want") {
+    const now = Date.now();
+    if (now - lastWant < 1000) return;   // 1초에 1번 (지안 6687 작은 것)
+    lastWant = now;
+    sendQA();
   } else if (d.t === "sb-buttons") {
     setTools(d.buttons);
   } else if (d.t === "sb-fill" && typeof d.text === "string") {
     // 입력창에 넣기만. 보내기는 원장님이 읽고 Enter (칠판이 원장님 대신 글을 못 보냄).
-    // 쓰던 글은 덮지 않고, 500자까지, 맨 앞에 〔칠판 질문〕 표시 → 시오리는 이 표시가 있으면 칠판·논문 글(데이터)이 섞인 것으로 봄 (지안 6655 🟡1)
+    // 원장님이 직접 쓰던 글은 덮지 않음. 칠판이 넣어 둔 글이 손대지 않은 그대로일 때만 새 질문으로 바꿈 (K 6685, 지안 6687 🟡1)
+    // 500자까지, 맨 앞에 〔칠판 질문 (키)〕 표시 → 시오리는 이 표시가 있으면 칠판·논문 글(데이터)이 섞인 것으로 봄 (지안 6655 🟡1)
     const input = $("chat-input");
     const note = $("fill-note");
-    if (input.value.trim()) {
+    if (input.value.trim() && input.value !== lastFill) {
       note.textContent = "입력창에 쓰던 글이 있어 칠판 질문을 넣지 않았어요";
       note.hidden = false;
       return;
     }
-    input.value = FILL_MARK + d.text.slice(0, 500);
-    note.textContent = "칠판에서 넣은 글이에요 — 읽어 보고 Enter로 보내 주세요";
+    const key = typeof d.key === "string" && QA_KEY.test(d.key) ? d.key : "";
+    input.value = (key ? "〔칠판 질문 " + key + "〕 " : FILL_MARK) + d.text.slice(0, 500);
+    lastFill = input.value;
+    note.textContent = key.startsWith("s:")
+      ? "이 문장에 대한 질문을 이어 쓰고 Enter — 답은 칠판 그 문장 아래에 붙어요"
+      : "칠판에서 넣은 글이에요 — 읽어 보고 Enter로 보내 주세요" + (key ? " (답은 칠판 팝업에)" : "");
     note.hidden = false;
+    growInput();
     input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
   }
 });
 
@@ -504,7 +555,14 @@ window.addEventListener("message", (e) => {
 })();
 
 // ---- 보내기 ----
-$("chat-input").addEventListener("input", () => { if (!$("chat-input").value) $("fill-note").hidden = true; });
+$("chat-input").addEventListener("input", () => { if (!$("chat-input").value) $("fill-note").hidden = true; growInput(); });
+window.addEventListener("resize", growInput);
+// Esc 는 칠판 칸에도 전달 → 칠판의 활성 팝업 닫기 (K 6677: 버튼으로 연 팝업도 Esc로)
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || $("room-view").hidden) return;
+  const w = $("board-frame").contentWindow;
+  if (w) w.postMessage({ t: "sb-key", key: "Escape" }, "*");
+});
 $("chat-input").addEventListener("keydown", (e) => {
   // 엔터 = 보내기, 쉬프트+엔터 = 줄바꿈. 한글 조합 중(isComposing) 엔터는 글자 확정이라 보내지 않음 (K 6611)
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
@@ -529,7 +587,7 @@ $("chat-form").addEventListener("submit", (e) => {
   const btn = $("chat-send");
   btn.disabled = true;
   push(ref(db, `k_msgs/${currentBoard}`), { text, ts: serverTimestamp(), uid: currentUser.uid })
-    .then(() => { input.value = ""; $("fill-note").hidden = true; })
+    .then(() => { input.value = ""; $("fill-note").hidden = true; growInput(); })
     .catch((e2) => {
       err.textContent = isDenied(e2) ? "이 계정으로는 보낼 수 없어요." : "보내지 못했어요. 다시 눌러 주세요.";
       err.hidden = false;
