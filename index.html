@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- 외부 코드 막기(CSP). GitHub Pages는 헤더를 못 넣어 meta로 넣는다(frame-ancestors는 meta로 안 됨 → app.js 에서 감싸 띄우기 확인).
        PROJECT_ID·DB_NAME 은 config.js 와 같은 값으로 바꾼다. 주소마다 근거는 README 3절. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.asia-southeast1.firebasedatabase.app wss://*.asia-southeast1.firebasedatabase.app; frame-src https://shiori-board.firebaseapp.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.asia-southeast1.firebasedatabase.app wss://*.asia-southeast1.firebasedatabase.app; frame-src 'self' https://shiori-board.firebaseapp.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'">
   <meta name="color-scheme" content="light dark">
   <title>栞(Shiori) board</title>
   <!-- 탭·북마크 아이콘: 쪽빛 둥근 칸에 흰 栞. 새 파일 없이 data: 로 (CSP img-src data: 허용, K 6647) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2334466b'/%3E%3Ctext x='32' y='47' font-size='42' text-anchor='middle' fill='%23ffffff' font-family='Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif'%3E%E6%A0%9E%3C/text%3E%3C/svg%3E">
   <!-- ?v= 는 고칠 때마다 올린다: 브라우저가 옛 css·js 저장본을 새 html과 섞어 쓰지 않게 (K 6628) -->
-  <link rel="stylesheet" href="style.css?v=20261208-4">
-  <script type="module" src="app.js?v=20261208-4"></script>
+  <link rel="stylesheet" href="style.css?v=20261208-5">
+  <script type="module" src="app.js?v=20261208-5"></script>
 </head>
 <body>
   <header class="topbar">
@@ -70,13 +70,15 @@
           <h2 id="room-title" class="room-title"></h2>
           <span id="board-ts" class="muted small"></span>
         </div>
-        <!-- 칠판: 칸막이 창. allow-scripts 만 허용(같은 주소·위 창 이동·팝업·폼 권한 없음). 내용은 srcdoc 로만 넣는다. -->
-        <iframe id="board-frame" class="board-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="칠판 (읽기 전용)"></iframe>
+        <!-- 칠판: 칸막이 창 frame.html. allow-scripts 만 허용(같은 출처·위 창 이동·팝업·폼 권한 없음). 내용은 app.js 가 sb-load 로만 넣는다. -->
+        <iframe id="board-frame" class="board-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="칠판"></iframe>
       </div>
       <div id="splitter" class="splitter" role="separator" tabindex="0" aria-label="칠판·대화칸 크기 조절 (끌기, 두 번 누르면 원래대로)" title="끌어서 크기 조절 · 두 번 누르면 원래대로"></div>
       <div class="pane chat-pane">
         <div class="pane-head"><span class="pane-label">대화칸</span></div>
         <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
+        <div id="board-tools" class="board-tools" role="toolbar" aria-label="칠판 버튼" hidden></div>
+        <p id="fill-note" class="fill-note" hidden>칠판에서 넣은 글이에요 — 읽어 보고 Enter로 보내 주세요</p>
         <form id="chat-form" class="chat-form" autocomplete="off">
           <textarea id="chat-input" rows="2" maxlength="20000" placeholder="시오리에게 (Enter 보내기 · Shift+Enter 줄바꿈)"></textarea>
           <button id="chat-send" class="send-btn" type="submit" aria-label="보내기" title="보내기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l-.02 6.53L15 12 3.38 13.87z" fill="currentColor"/></svg></button>

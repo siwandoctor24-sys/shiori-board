@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- 시오리 웹 칠판 — 칠판 칸 (K 6650·6655, 결정 0070)
+     이 페이지는 바깥 화면(index.html)이 sandbox="allow-scripts"(같은 출처 X) 로 띄운다 → 주소가 '이름 없는 곳' 취급이라
+     로그인·Firebase·쿠키·바깥 화면에 손을 못 댄다. 아래 CSP 로 인터넷 연결(fetch·그림·글꼴 주소 등)도 전부 막는다.
+     칠판 내용 속 스크립트는 여기서만 돈다. 바깥과 주고받는 말은 sb-* 세 가지뿐(바깥이 따로 검사). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; form-action 'none'; base-uri 'none'">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>칠판</title>
+</head>
+<body>
+<script>
+// 바깥 화면이 보내는 {t:"sb-load", html} 를 한 번만 받아 문서를 통째로 바꾼다.
+// 바꾼 뒤엔 이 받기 장치는 사라지고(새 문서), 칠판 내용과 window.sb(아래 다리)만 남는다.
+(function () {
+  // 칸막이(sandbox, 같은 출처 X) 안에서 떴을 때만 일한다: 그때 내 출처는 "null".
+  // 다른 사이트가 칸막이 없이 이 페이지를 띄우면 여기서 멈춤 → 우리 사이트 이름으로 남의 스크립트가 돌 수 없음 (지안 6655 🔴1)
+  if (window.parent === window || window.origin !== "null") { document.body.textContent = "이 페이지는 칠판 안에서만 열려요."; return; }
+  var OWNER = "https://siwandoctor24-sys.github.io";   // 칠판 사이트 주소에서 온 내용만 받음
+  var done = false;
+  window.addEventListener("message", function (e) {
+    if (done || e.source !== window.parent || e.origin !== OWNER) return;
+    var d = e.data;
+    if (!d || d.t !== "sb-load" || typeof d.html !== "string") return;
+    done = true;
+    document.open();
+    document.write(d.html);
+    document.close();
+  });
+  window.parent.postMessage({ t: "sb-ready" }, "*");
+})();
+</script>
+</body>
+</html>

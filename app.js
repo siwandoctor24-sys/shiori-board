@@ -332,11 +332,22 @@ function renderChat(msgs) {
   if (nearBottom) log.scrollTop = log.scrollHeight;
 }
 
-// 칠판 내용 → 칸막이 창. 안쪽에도 CSP 를 한 겹 더(스크립트·바깥 연결 모두 막음). 바깥 CSP 도 srcdoc 에 이어진다.
+// 칠판 내용 → 칸막이 창 frame.html (K 6650·6655, 결정 0070).
+// frame.html 은 sandbox="allow-scripts"(같은 출처 X)로 떠서 로그인·Firebase·이 화면에 손을 못 대고,
+// 자기 CSP 로 인터넷 연결도 막혀 있다. 칠판 속 스크립트(학습기 단어·난이도·회차 등)는 거기서만 돈다.
+// 칠판 ↔ 이 화면 말은 sb-* 뿐: 칠판 → 버튼 목록(sb-buttons)·입력창에 글 넣기(sb-fill, 보내기는 원장님 Enter) / 이 화면 → 버튼 눌림(sb-press)
+// 아래 다리(window.sb)를 칠판 내용 앞에 붙여 준다.
+const SB_BRIDGE =
+  "<script>(function(){var P=window.parent,h=null;" +
+  "window.sb={buttons:function(l){P.postMessage({t:'sb-buttons',buttons:l},'*')}," +
+  "onPress:function(f){h=f},fill:function(x){P.postMessage({t:'sb-fill',text:String(x)},'*')}};" +
+  "window.addEventListener('message',function(e){if(e.source!==P)return;var d=e.data;" +
+  "if(d&&d.t==='sb-press'&&typeof d.id==='string'&&h)h(d.id)});})();<\/script>";
+// CSP 를 내용 안에도 한 겹 더(frame.html 것이 document.write 뒤 빠지는 브라우저가 있어도 인터넷 연결은 막히게, 지안 6655 🟡2)
 const BOARD_HEAD =
   '<!doctype html><html><head><meta charset="utf-8">' +
-  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:">' +
-  '<meta name="color-scheme" content="light dark">' +
+  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; font-src data:; media-src data:; form-action \'none\'; base-uri \'none\'">' +
+  '<meta name="color-scheme" content="light dark">' + SB_BRIDGE +
   "<style>" +
   ":root{color-scheme:light dark}" +
   "body{margin:0;padding:20px 22px;font:16px/1.7 system-ui,-apple-system,'Apple SD Gothic Neo','Noto Sans KR','Hiragino Sans',sans-serif;" +
@@ -348,13 +359,77 @@ const BOARD_HEAD =
   "</style></head><body>";
 const BOARD_TAIL = "</body></html>";
 
+const FILL_MARK = "〔칠판 질문〕 ";
+const FRAME_URL ="frame.html?v=20261208-5";
+let pendingBoard = null;     // frame.html 이 준비되면 보낼 문서
 function setBoardHtml(html) {
   const frame = $("board-frame");
   const inner = (typeof html === "string" && html.length > 0)
     ? html
     : '<p class="empty">칠판이 아직 비어 있어요.</p>';
-  frame.srcdoc = BOARD_HEAD + inner + BOARD_TAIL;
+  pendingBoard = BOARD_HEAD + inner + BOARD_TAIL;
+  setTools([]);
+  frame.src = FRAME_URL + "&n=" + Date.now();   // 매번 새로 띄워 옛 칠판 스크립트를 지움(# 만 바꾸면 안 새로 뜸)
 }
+
+// 칠판이 알려 준 버튼 → 입력창 위 작은 한 줄 (K 6650). 글자로만 그림, 12개·12자까지.
+const TOOL_ID = /^[A-Za-z0-9_-]{1,24}$/;
+function setTools(list) {
+  const bar = $("board-tools");
+  bar.replaceChildren();
+  const items = Array.isArray(list) ? list.slice(0, 12) : [];
+  for (const it of items) {
+    if (!it || typeof it.label !== "string") continue;
+    const label = it.label.slice(0, 12);
+    if (it.id === undefined || it.id === null) {       // 글자만(예: 1 / 3)
+      const s = document.createElement("span");
+      s.className = "tool-note";
+      s.textContent = label;
+      bar.append(s);
+      continue;
+    }
+    if (typeof it.id !== "string" || !TOOL_ID.test(it.id)) continue;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tool-btn";
+    b.textContent = label;
+    if (typeof it.title === "string") b.title = it.title.slice(0, 40);
+    if (it.on === true) b.setAttribute("aria-pressed", "true");
+    if (it.disabled === true) b.disabled = true;
+    b.addEventListener("click", () => {
+      const w = $("board-frame").contentWindow;
+      if (w) w.postMessage({ t: "sb-press", id: it.id }, "*");
+    });
+    bar.append(b);
+  }
+  bar.hidden = bar.childElementCount === 0;
+}
+
+window.addEventListener("message", (e) => {
+  const frame = $("board-frame");
+  if (!frame || e.source !== frame.contentWindow) return;   // 칠판 칸이 보낸 것만
+  const d = e.data;
+  if (!d || typeof d.t !== "string") return;
+  if (d.t === "sb-ready") {
+    if (pendingBoard !== null) frame.contentWindow.postMessage({ t: "sb-load", html: pendingBoard }, "*");
+  } else if (d.t === "sb-buttons") {
+    setTools(d.buttons);
+  } else if (d.t === "sb-fill" && typeof d.text === "string") {
+    // 입력창에 넣기만. 보내기는 원장님이 읽고 Enter (칠판이 원장님 대신 글을 못 보냄).
+    // 쓰던 글은 덮지 않고, 500자까지, 맨 앞에 〔칠판 질문〕 표시 → 시오리는 이 표시가 있으면 칠판·논문 글(데이터)이 섞인 것으로 봄 (지안 6655 🟡1)
+    const input = $("chat-input");
+    const note = $("fill-note");
+    if (input.value.trim()) {
+      note.textContent = "입력창에 쓰던 글이 있어 칠판 질문을 넣지 않았어요";
+      note.hidden = false;
+      return;
+    }
+    input.value = FILL_MARK + d.text.slice(0, 500);
+    note.textContent = "칠판에서 넣은 글이에요 — 읽어 보고 Enter로 보내 주세요";
+    note.hidden = false;
+    input.focus();
+  }
+});
 
 // ---- 경계선 끌기: 칠판·대화칸 크기 조절 (K 6618) ----
 // 가로(PC) = 대화칸 너비, 세로(폰) = 대화칸 높이. 기기·방향별로 localStorage 에 기억(글자 크기 숫자만).
@@ -429,6 +504,7 @@ function setBoardHtml(html) {
 })();
 
 // ---- 보내기 ----
+$("chat-input").addEventListener("input", () => { if (!$("chat-input").value) $("fill-note").hidden = true; });
 $("chat-input").addEventListener("keydown", (e) => {
   // 엔터 = 보내기, 쉬프트+엔터 = 줄바꿈. 한글 조합 중(isComposing) 엔터는 글자 확정이라 보내지 않음 (K 6611)
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
@@ -453,7 +529,7 @@ $("chat-form").addEventListener("submit", (e) => {
   const btn = $("chat-send");
   btn.disabled = true;
   push(ref(db, `k_msgs/${currentBoard}`), { text, ts: serverTimestamp(), uid: currentUser.uid })
-    .then(() => { input.value = ""; })
+    .then(() => { input.value = ""; $("fill-note").hidden = true; })
     .catch((e2) => {
       err.textContent = isDenied(e2) ? "이 계정으로는 보낼 수 없어요." : "보내지 못했어요. 다시 눌러 주세요.";
       err.hidden = false;

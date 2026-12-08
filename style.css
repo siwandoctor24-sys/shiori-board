@@ -217,6 +217,31 @@ main { flex: 1; display: flex; min-height: 0; }
   border-top: 1px solid var(--line);
 }
 .chat-form textarea { resize: vertical; min-height: 44px; max-height: 40vh; border-radius: 22px; padding: 10px 16px; }
+/* 칠판 버튼 줄: 입력창 바로 위 작은 알약들 (K 6650) */
+.board-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 14px 0;
+  border-top: 1px solid var(--line);
+}
+.tool-btn {
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+.tool-btn:hover { border-color: var(--accent); color: var(--accent); }
+.tool-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tool-btn:disabled { opacity: 0.4; cursor: default; }
+.tool-note { font-size: 0.8rem; color: var(--muted); align-self: center; padding: 0 4px; }
+.fill-note { margin: 6px 14px 0; font-size: 0.78rem; color: var(--accent); }
+.board-tools + .fill-note[hidden] + .chat-form, .board-tools:not([hidden]) ~ .chat-form { border-top: 0; }
 /* 보내기 버튼: 둥근 쪽빛 단추 + 종이비행기 (K 6611) */
 .send-btn {
   flex: none;
