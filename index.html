@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- 외부 코드 막기(CSP). GitHub Pages는 헤더를 못 넣어 meta로 넣는다(frame-ancestors는 meta로 안 됨 → app.js 에서 감싸 띄우기 확인).
+       PROJECT_ID·DB_NAME 은 config.js 와 같은 값으로 바꾼다. 주소마다 근거는 README 3절. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.asia-southeast1.firebasedatabase.app wss://*.asia-southeast1.firebasedatabase.app; frame-src https://shiori-board.firebaseapp.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'">
+  <meta name="color-scheme" content="light dark">
+  <title>栞(Shiori) board</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">栞<span class="brand-sub">(Shiori) board</span></a>
+    <span id="status" class="status" data-state="unknown" hidden>시오리 상태 확인 중</span>
+    <button id="logout" class="btn btn-ghost" type="button" hidden>로그아웃</button>
+  </header>
+
+  <main id="main">
+    <!-- 감싸 띄우기 막힘 / 설정 안 됨 / 오류 안내 -->
+    <section id="notice-view" class="view center" hidden>
+      <p id="notice-text" class="notice"></p>
+    </section>
+
+    <!-- 로그인 전: 이 화면만 보인다 -->
+    <section id="login-view" class="view center" hidden>
+      <div class="card login-card">
+        <h1 class="login-title">栞<span class="brand-sub">(Shiori) board</span></h1>
+        <p class="muted">원장님 구글 계정으로 들어가요.</p>
+        <button id="login" class="btn btn-primary" type="button">구글로 로그인</button>
+        <p id="login-error" class="error" hidden></p>
+      </div>
+    </section>
+
+    <!-- 로그인은 됐지만 규칙이 막은 계정 -->
+    <section id="denied-view" class="view center" hidden>
+      <div class="card">
+        <p>이 계정으로는 칠판을 볼 수 없어요.</p>
+        <p class="muted">원장님 계정으로 다시 로그인해 주세요.</p>
+      </div>
+    </section>
+
+    <!-- 칠판 목록 -->
+    <section id="list-view" class="view" hidden>
+      <div class="list-wrap">
+        <h2 class="section-title">칠판</h2>
+        <ul id="board-list" class="board-list"></ul>
+        <p id="board-empty" class="muted" hidden>아직 칠판이 없어요. 아래에서 새 칠판 이름을 넣고 첫 글을 쓰면 만들어져요.</p>
+        <form id="new-board" class="new-board" autocomplete="off">
+          <label for="new-board-name" class="muted small">새 칠판 이름 (영문·숫자·-·_ , 40자까지)</label>
+          <div class="row">
+            <input id="new-board-name" type="text" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="예: hallmarks" pattern="[A-Za-z0-9_-]{1,40}" required>
+            <button class="btn" type="submit">열기</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 칠판 방 -->
+    <section id="room-view" class="view room" hidden>
+      <div class="pane board-pane">
+        <div class="pane-head">
+          <a class="back" href="#/">← 목록</a>
+          <h2 id="room-title" class="room-title"></h2>
+          <span id="board-ts" class="muted small"></span>
+        </div>
+        <!-- 칠판: 칸막이 창. allow-scripts 만 허용(같은 주소·위 창 이동·팝업·폼 권한 없음). 내용은 srcdoc 로만 넣는다. -->
+        <iframe id="board-frame" class="board-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="칠판 (읽기 전용)"></iframe>
+      </div>
+      <div class="pane chat-pane">
+        <div class="pane-head"><span class="pane-label">대화칸</span></div>
+        <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
+        <form id="chat-form" class="chat-form" autocomplete="off">
+          <textarea id="chat-input" rows="2" maxlength="20000" placeholder="시오리에게 (Ctrl/⌘ + Enter 보내기)"></textarea>
+          <button id="chat-send" class="btn btn-primary" type="submit">보내기</button>
+        </form>
+        <p id="chat-error" class="error small" hidden></p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

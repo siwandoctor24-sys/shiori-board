@@ -1,0 +1,193 @@
+/* 栞(Shiori) board — 차분한 종이·먹·쪽빛 느낌. 바깥 글꼴은 불러오지 않는다(CSP). */
+:root {
+  color-scheme: light dark;
+  --paper: #f6f4ee;
+  --card: #fbfaf6;
+  --ink: #2a2a28;
+  --muted: #7d7a72;
+  --line: #e3dfd4;
+  --accent: #34466b;        /* 쪽빛(藍) */
+  --accent-ink: #ffffff;
+  --k-bubble: #e9edf5;
+  --s-bubble: #fbfaf6;
+  --danger: #a2382f;
+  --radius: 12px;
+  --font: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Hiragino Sans", sans-serif;
+  --serif: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif KR", "Noto Serif JP", serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #17181b;
+    --card: #1f2024;
+    --ink: #e6e3dc;
+    --muted: #9a968d;
+    --line: #2f3036;
+    --accent: #8ea3cf;
+    --accent-ink: #14161b;
+    --k-bubble: #26304a;
+    --s-bubble: #24252a;
+    --danger: #e0786d;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.6 var(--font);
+  -webkit-text-size-adjust: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+[hidden] { display: none !important; }
+
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.error { color: var(--danger); }
+
+/* 위 막대 */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  padding-top: max(10px, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+.brand {
+  font-family: var(--serif);
+  font-size: 1.35rem;
+  color: var(--ink);
+  text-decoration: none;
+  letter-spacing: 0.02em;
+  margin-right: auto;
+}
+.brand-sub { font-family: var(--font); font-size: 0.8em; color: var(--muted); margin-left: 2px; }
+
+.status {
+  font-size: 0.85rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 55vw;
+}
+.status::before { content: "●"; margin-right: 6px; font-size: 0.7em; vertical-align: 1px; }
+.status[data-state="idle"]::before { color: #7a9b76; }
+.status[data-state="thinking"]::before { color: #c9a04a; }
+.status[data-state="busy"]::before { color: #c27b4a; }
+.status[data-state="off"]::before, .status[data-state="unknown"]::before { color: var(--muted); }
+
+/* 버튼·입력 */
+.btn {
+  font: inherit;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--muted); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn-ghost { background: transparent; }
+input[type="text"], textarea {
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  width: 100%;
+}
+input:focus, textarea:focus, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* 화면들 */
+main { flex: 1; display: flex; min-height: 0; }
+.view { flex: 1; min-height: 0; }
+.center { display: flex; align-items: center; justify-content: center; padding: 24px; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 28px 32px;
+  max-width: 420px;
+  width: 100%;
+  text-align: center;
+}
+.login-title { font-family: var(--serif); font-weight: 500; font-size: 2.2rem; margin: 0 0 6px; }
+.notice { max-width: 420px; text-align: center; }
+
+/* 목록 */
+.list-wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 40px; width: 100%; }
+.section-title { font-family: var(--serif); font-weight: 500; font-size: 1.2rem; margin: 0 0 12px; }
+.board-list { list-style: none; margin: 0 0 24px; padding: 0; border-top: 1px solid var(--line); }
+.board-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.board-link:hover .board-title { color: var(--accent); }
+.new-board .row { display: flex; gap: 8px; margin-top: 6px; }
+
+/* 방: 폰(세로) = 위 칠판 / 아래 대화칸 */
+.room { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; }
+.pane { display: flex; flex-direction: column; min-height: 0; }
+.pane-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.back { color: var(--muted); text-decoration: none; font-size: 0.9rem; white-space: nowrap; }
+.room-title { font-family: var(--serif); font-weight: 500; font-size: 1.05rem; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-label { font-size: 0.9rem; color: var(--muted); }
+.board-frame { flex: 1; width: 100%; border: 0; background: var(--card); min-height: 0; }
+.chat-pane { border-top: 1px solid var(--line); background: var(--paper); }
+
+/* PC(가로·넓은 화면) = 왼쪽 칠판 / 오른쪽 대화칸 */
+@media (min-width: 900px) and (orientation: landscape) {
+  .room { grid-template-rows: none; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); }
+  .chat-pane { border-top: 0; border-left: 1px solid var(--line); }
+}
+
+/* 대화칸 */
+.chat-log { list-style: none; margin: 0; padding: 12px 14px; overflow-y: auto; flex: 1; min-height: 0; }
+.msg { margin: 0 0 12px; max-width: 92%; }
+.msg-k { margin-left: auto; }
+.msg-meta { font-size: 0.75rem; color: var(--muted); margin: 0 4px 2px; }
+.msg-k .msg-meta { text-align: right; }
+.msg-body {
+  white-space: pre-wrap;           /* 줄바꿈은 글자 그대로 */
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--s-bubble);
+}
+.msg-k .msg-body { background: var(--k-bubble); border-color: transparent; }
+.chat-form {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 10px 14px;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.chat-form textarea { resize: vertical; min-height: 44px; max-height: 40vh; }
+.chat-pane .error { margin: 0 14px 8px; }

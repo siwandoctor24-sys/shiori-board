@@ -1,0 +1,317 @@
+// 栞(Shiori) board — 1차 (로그인 + 대화칸 + 읽기 칠판)
+// 안전 약속: 화면에 글을 넣을 때는 textContent 만 쓴다. 칠판 내용은 칸막이 창(iframe sandbox)의 srcdoc 로만 넣는다.
+// Firebase JS SDK 버전: 조사 파일 기준 13.4.0 (공식 문서 예시 버전, 2026-12-08 조사). 실제 최신 판은 확인 필요.
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {
+  getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {
+  getDatabase, ref, onValue, push, serverTimestamp, query, limitToLast,
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+import { firebaseConfig } from "./config.js";
+
+// ---- 정해 둔 값 ----
+const BOARD_NAME = /^[A-Za-z0-9_-]{1,40}$/;   // database.rules.json 과 같은 모양
+const MAX_TEXT = 20000;                       // 규칙의 글 길이 한도와 같게
+const CHAT_LIMIT = 200;                       // 방마다 최근 몇 개만 받기(사용량 아끼기)
+const STALE_MS = 15 * 60 * 1000;              // 상태 신호가 이보다 오래되면 '오래된 신호'로 표시
+
+const STATUS_TEXT = {
+  idle: "시오리 쉬는 중",
+  thinking: "시오리 생각 중…",
+  busy: "시오리 다른 일 중 — 곧 답해요",
+  off: "시오리 연결 꺼짐 — 급하면 텔레그램으로",
+};
+
+// ---- 화면 요소 ----
+const $ = (id) => document.getElementById(id);
+const views = ["notice-view", "login-view", "denied-view", "list-view", "room-view"];
+function show(viewId) {
+  for (const v of views) $(v).hidden = (v !== viewId);
+}
+function notice(text) {
+  $("notice-text").textContent = text;
+  show("notice-view");
+}
+
+// ---- 1) 남의 사이트가 감싸 띄우면 멈춤 (meta CSP 로는 frame-ancestors 를 못 넣어서) ----
+let framed = true;
+try { framed = window.top !== window.self; } catch (_) { framed = true; }
+if (framed) {
+  notice("이 칠판은 다른 사이트 안에서 열 수 없어요. 주소창에 직접 주소를 넣어 열어 주세요.");
+  throw new Error("framed");
+}
+
+// ---- 2) 설정값이 아직 자리표시자면 멈춤 ----
+if (String(firebaseConfig.apiKey).startsWith("FILL_") || String(firebaseConfig.projectId) === "PROJECT_ID") {
+  notice("아직 설정값(config.js)이 채워지지 않았어요.");
+  throw new Error("config placeholder");
+}
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: "select_account" });
+
+let currentUser = null;
+let statusUnsub = null;
+let viewUnsubs = [];   // 지금 화면(목록·방)에서 듣는 것들
+
+function stopView() {
+  for (const u of viewUnsubs) { try { u(); } catch (_) { /* 무시 */ } }
+  viewUnsubs = [];
+}
+function stopAll() {
+  stopView();
+  if (statusUnsub) { try { statusUnsub(); } catch (_) { /* 무시 */ } statusUnsub = null; }
+}
+
+function isDenied(err) {
+  const code = String((err && err.code) || "").toLowerCase();
+  const msg = String((err && err.message) || "").toLowerCase();
+  return code.includes("permission") || msg.includes("permission");
+}
+function onReadError(err) {
+  if (isDenied(err)) {
+    stopAll();
+    show("denied-view");
+  } else {
+    notice("데이터를 읽지 못했어요. 잠시 뒤 새로고침해 주세요.");
+  }
+}
+
+function fmtTime(ts) {
+  if (typeof ts !== "number") return "";
+  return new Date(ts).toLocaleString("ko-KR", {
+    month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+}
+
+// ---- 로그인 ----
+// 팝업 차단을 피하려고 클릭 처리 안에서 다른 await 없이 바로 부른다.
+$("login").addEventListener("click", () => {
+  $("login-error").hidden = true;
+  signInWithPopup(auth, provider).catch((err) => {
+    const code = String((err && err.code) || "");
+    let text = "로그인하지 못했어요. 다시 눌러 주세요.";
+    if (code.includes("popup-blocked")) text = "팝업이 막혔어요. 이 주소의 팝업을 허용한 뒤 다시 눌러 주세요.";
+    else if (code.includes("popup-closed") || code.includes("cancelled-popup")) text = "로그인 창이 닫혔어요.";
+    else if (code.includes("unauthorized-domain")) text = "이 주소가 Firebase 승인 도메인에 없어요.";
+    $("login-error").textContent = text;
+    $("login-error").hidden = false;
+  });
+});
+
+$("logout").addEventListener("click", () => {
+  stopAll();
+  signOut(auth).catch(() => { /* 화면은 onAuthStateChanged 가 바꿈 */ });
+});
+
+onAuthStateChanged(auth, (user) => {
+  currentUser = user;
+  stopAll();
+  const on = Boolean(user);
+  $("logout").hidden = !on;
+  $("status").hidden = !on;
+  if (!on) {
+    show("login-view");
+    return;
+  }
+  watchStatus();
+  route();
+});
+
+window.addEventListener("hashchange", () => { if (currentUser) route(); });
+
+// ---- 시오리 상태 ----
+function watchStatus() {
+  const el = $("status");
+  statusUnsub = onValue(ref(db, "shiori/status"), (snap) => {
+    const v = snap.val() || {};
+    const state = Object.prototype.hasOwnProperty.call(STATUS_TEXT, v.state) ? v.state : "unknown";
+    let text = state === "unknown" ? "시오리 상태 모름" : STATUS_TEXT[state];
+    if (typeof v.ts === "number" && state !== "off" && Date.now() - v.ts > STALE_MS) {
+      text += " (오래된 신호)";
+    }
+    el.dataset.state = state;
+    el.textContent = text;
+  }, onReadError);
+}
+
+// ---- 주소(#/ 또는 #/b/이름) 따라 화면 ----
+function route() {
+  stopView();
+  const m = location.hash.match(/^#\/b\/([^/?#]+)$/);
+  if (m) {
+    let name = "";
+    try { name = decodeURIComponent(m[1]); } catch (_) { name = ""; }
+    if (BOARD_NAME.test(name)) { openRoom(name); return; }
+  }
+  openList();
+}
+
+// ---- 칠판 목록 ----
+function openList() {
+  show("list-view");
+  const list = $("board-list");
+  viewUnsubs.push(onValue(ref(db, "shiori/boards"), (snap) => {
+    const items = [];
+    snap.forEach((child) => {
+      const key = child.key;
+      if (!BOARD_NAME.test(key)) return;
+      const v = child.val() || {};
+      items.push({ key, title: typeof v.title === "string" ? v.title : key, ts: typeof v.ts === "number" ? v.ts : 0 });
+    });
+    items.sort((a, b) => b.ts - a.ts);
+    list.replaceChildren();
+    for (const it of items) {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = "#/b/" + encodeURIComponent(it.key);
+      a.className = "board-link";
+      const t = document.createElement("span");
+      t.className = "board-title";
+      t.textContent = it.title;
+      const d = document.createElement("span");
+      d.className = "muted small";
+      d.textContent = fmtTime(it.ts);
+      a.append(t, d);
+      li.append(a);
+      list.append(li);
+    }
+    $("board-empty").hidden = items.length > 0;
+  }, onReadError));
+}
+
+$("new-board").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = $("new-board-name").value.trim();
+  if (!BOARD_NAME.test(name)) return;
+  $("new-board-name").value = "";
+  location.hash = "#/b/" + encodeURIComponent(name);
+});
+
+// ---- 칠판 방 ----
+let currentBoard = null;
+
+function openRoom(board) {
+  currentBoard = board;
+  show("room-view");
+  $("room-title").textContent = board;
+  $("board-ts").textContent = "";
+  $("chat-error").hidden = true;
+  setBoardHtml(null);
+
+  // 방 제목
+  viewUnsubs.push(onValue(ref(db, `shiori/boards/${board}/title`), (snap) => {
+    const t = snap.val();
+    $("room-title").textContent = typeof t === "string" && t ? t : board;
+    document.title = (typeof t === "string" && t ? t : board) + " · 栞(Shiori) board";
+  }, onReadError));
+
+  // 칠판 내용
+  viewUnsubs.push(onValue(ref(db, `shiori/rooms/${board}/content`), (snap) => {
+    const v = snap.val() || {};
+    setBoardHtml(typeof v.html === "string" ? v.html : null);
+    $("board-ts").textContent = typeof v.ts === "number" ? fmtTime(v.ts) + " 고침" : "";
+  }, onReadError));
+
+  // 대화: 원장님 글 + 시오리 답을 시각 순으로 합침
+  const msgs = new Map();
+  const render = () => renderChat(msgs);
+  const listen = (path, who) => onValue(query(ref(db, path), limitToLast(CHAT_LIMIT)), (snap) => {
+    for (const k of [...msgs.keys()]) if (k.startsWith(who + ":")) msgs.delete(k);
+    snap.forEach((child) => {
+      const v = child.val() || {};
+      if (typeof v.text !== "string") return;
+      msgs.set(who + ":" + child.key, {
+        who,
+        key: child.key,
+        text: v.text,
+        ts: typeof v.ts === "number" ? v.ts : Date.now(),
+      });
+    });
+    render();
+  }, onReadError);
+  viewUnsubs.push(listen(`k_msgs/${board}`, "k"));
+  viewUnsubs.push(listen(`shiori/rooms/${board}/replies`, "s"));
+
+  viewUnsubs.push(() => { currentBoard = null; document.title = "栞(Shiori) board"; });
+}
+
+function renderChat(msgs) {
+  const log = $("chat-log");
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const arr = [...msgs.values()].sort((a, b) => (a.ts - b.ts) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  log.replaceChildren();
+  for (const m of arr) {
+    const li = document.createElement("li");
+    li.className = "msg " + (m.who === "k" ? "msg-k" : "msg-s");
+    const meta = document.createElement("div");
+    meta.className = "msg-meta";
+    meta.textContent = (m.who === "k" ? "원장님" : "시오리") + " · " + fmtTime(m.ts);
+    const body = document.createElement("div");
+    body.className = "msg-body";
+    body.textContent = m.text;   // 글자로만 (웹 코드로 해석하지 않음)
+    li.append(meta, body);
+    log.append(li);
+  }
+  if (nearBottom) log.scrollTop = log.scrollHeight;
+}
+
+// 칠판 내용 → 칸막이 창. 안쪽에도 CSP 를 한 겹 더(스크립트·바깥 연결 모두 막음). 바깥 CSP 도 srcdoc 에 이어진다.
+const BOARD_HEAD =
+  '<!doctype html><html><head><meta charset="utf-8">' +
+  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:">' +
+  '<meta name="color-scheme" content="light dark">' +
+  "<style>" +
+  ":root{color-scheme:light dark}" +
+  "body{margin:0;padding:20px 22px;font:16px/1.7 system-ui,-apple-system,'Apple SD Gothic Neo','Noto Sans KR','Hiragino Sans',sans-serif;" +
+  "color:#2a2a28;background:#fbfaf6;word-break:keep-all;overflow-wrap:anywhere}" +
+  "@media (prefers-color-scheme:dark){body{color:#e6e3dc;background:#1c1d20}a{color:#9fb3d9}}" +
+  "img,svg,video{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #8884;padding:4px 8px}" +
+  "pre{white-space:pre-wrap}" +
+  ".empty{color:#8a877f;text-align:center;margin-top:30%}" +
+  "</style></head><body>";
+const BOARD_TAIL = "</body></html>";
+
+function setBoardHtml(html) {
+  const frame = $("board-frame");
+  const inner = (typeof html === "string" && html.length > 0)
+    ? html
+    : '<p class="empty">칠판이 아직 비어 있어요.</p>';
+  frame.srcdoc = BOARD_HEAD + inner + BOARD_TAIL;
+}
+
+// ---- 보내기 ----
+$("chat-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    $("chat-form").requestSubmit();
+  }
+});
+
+$("chat-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!currentUser || !currentBoard) return;
+  const input = $("chat-input");
+  const text = input.value.replace(/\s+$/, "");
+  if (!text.trim()) return;
+  const err = $("chat-error");
+  if (text.length > MAX_TEXT) {
+    err.textContent = `글이 너무 길어요 (${text.length.toLocaleString()}자 / ${MAX_TEXT.toLocaleString()}자까지).`;
+    err.hidden = false;
+    return;
+  }
+  err.hidden = true;
+  const btn = $("chat-send");
+  btn.disabled = true;
+  push(ref(db, `k_msgs/${currentBoard}`), { text, ts: serverTimestamp(), uid: currentUser.uid })
+    .then(() => { input.value = ""; })
+    .catch((e2) => {
+      err.textContent = isDenied(e2) ? "이 계정으로는 보낼 수 없어요." : "보내지 못했어요. 다시 눌러 주세요.";
+      err.hidden = false;
+    })
+    .finally(() => { btn.disabled = false; input.focus(); });
+});
