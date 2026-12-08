@@ -464,7 +464,10 @@ window.addEventListener("message", (e) => {
     // 500자까지, 맨 앞에 〔칠판 질문 (키)〕 표시 → 시오리는 이 표시가 있으면 칠판·논문 글(데이터)이 섞인 것으로 봄 (지안 6655 🟡1)
     const input = $("chat-input");
     const note = $("fill-note");
-    if (input.value.trim() && input.value !== lastFill) {
+    // 칠판이 넣은 그대로(앞뒤 빈칸 무시)거나, 문장 질문 머리만 있고 뒤에 아무것도 안 쓴 글이면 바꿔 넣음 (K 6699)
+    const cur = input.value.trim();
+    const untouched = (lastFill !== null && cur === lastFill.trim()) || /^〔칠판 질문 s:[A-Za-z0-9_.-]{1,40}〕[^\n]*—$/.test(cur);
+    if (cur && !untouched) {
       note.textContent = "입력창에 쓰던 글이 있어 칠판 질문을 넣지 않았어요";
       note.hidden = false;
       return;
