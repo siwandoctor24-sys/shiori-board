@@ -312,6 +312,7 @@ function openRoom(board) {
   viewUnsubs.push(() => { currentBoard = null; document.title = "栞(Shiori) board"; });
 }
 
+let lastShownId = "";
 function renderChat(msgs) {
   const log = $("chat-log");
   const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
@@ -341,7 +342,12 @@ function renderChat(msgs) {
     li.append(meta, body);
     log.append(li);
   }
-  if (nearBottom) log.scrollTop = log.scrollHeight;
+  // 아래쪽을 보고 있었거나, 맨 끝 글이 새로 온 원장님 글이면 맨 아래로 (K 6701: 보낸 말풍선이 안 보이는 경우)
+  const lastMsg = arr[arr.length - 1];
+  const lastId = lastMsg ? lastMsg.who + ":" + lastMsg.key : "";
+  const mineNew = lastMsg && lastMsg.who === "k" && lastId !== lastShownId;
+  lastShownId = lastId;
+  if (nearBottom || mineNew) log.scrollTop = log.scrollHeight;
   boardQA = qa;
   sendQA();
 }
@@ -595,7 +601,7 @@ $("chat-form").addEventListener("submit", (e) => {
   const btn = $("chat-send");
   btn.disabled = true;
   push(ref(db, `k_msgs/${currentBoard}`), { text, ts: serverTimestamp(), uid: currentUser.uid })
-    .then(() => { input.value = ""; $("fill-note").hidden = true; growInput(); })
+    .then(() => { input.value = ""; lastFill = null; $("fill-note").hidden = true; growInput(); const log = $("chat-log"); log.scrollTop = log.scrollHeight; })
     .catch((e2) => {
       err.textContent = isDenied(e2) ? "이 계정으로는 보낼 수 없어요." : "보내지 못했어요. 다시 눌러 주세요.";
       err.hidden = false;
