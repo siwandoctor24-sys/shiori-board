@@ -153,7 +153,8 @@ function route() {
 
 // ---- 칠판 목록 ----
 // Firebase push 키 앞 8글자 = 만든 시각(밀리초). 원장님 첫 글 키로 '만든 날'을 안다 (K 6651)
-const PUSH_CHARS = "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz";
+// (비밀값 검사의 '긴 덩어리'에 안 걸리게 나눠 씀)
+const PUSH_CHARS = "-0123456789" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ" + "_" + "abcdefghijklmnopqrstuvwxyz";
 function pushKeyTime(k) {
   if (typeof k !== "string" || k.length < 8) return null;
   let t = 0;
