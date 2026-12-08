@@ -26,9 +26,25 @@ const STATUS_TEXT = {
 // ---- 화면 요소 ----
 const $ = (id) => document.getElementById(id);
 const views = ["notice-view", "login-view", "denied-view", "list-view", "room-view"];
+const COARSE = window.matchMedia("(pointer: coarse)");   // 손가락 화면(폰·태블릿) (K 6721·6724)
 function show(viewId) {
   for (const v of views) $(v).hidden = (v !== viewId);
+  document.body.classList.toggle("in-room", viewId === "room-view");
+  placeStatus();
 }
+// 폰에서 방 안이면 위 막대를 숨기므로 상태 표시를 칠판 머리줄로 옮김 (머리줄 한 줄)
+function placeStatus() {
+  const el = $("status");
+  const inRoom = document.body.classList.contains("in-room");
+  if (COARSE.matches && inRoom) {
+    const head = document.querySelector(".board-pane .pane-head");
+    if (el.parentElement !== head) head.appendChild(el);
+  } else if (el.parentElement !== document.querySelector(".topbar")) {
+    $("logout").before(el);
+  }
+}
+COARSE.addEventListener("change", placeStatus);
+if (COARSE.matches) $("chat-input").placeholder = "시오리에게";
 function notice(text) {
   $("notice-text").textContent = text;
   show("notice-view");
@@ -132,7 +148,13 @@ function watchStatus() {
     const state = Object.prototype.hasOwnProperty.call(STATUS_TEXT, v.state) ? v.state : "unknown";
     let text = state === "unknown" ? "시오리 상태 모름" : STATUS_TEXT[state];
     if (typeof v.ts === "number" && state !== "off" && Date.now() - v.ts > STALE_MS) {
-      text += " (오래된 신호)";
+      // 쉬는 중은 오래돼도 이상한 게 아님 → 몇 분 전 신호인지만. 생각 중·다른 일 중이 오래되면 멈춘 것일 수 있어 경고 (K 6721)
+      if (state === "idle") {
+        const min = Math.round((Date.now() - v.ts) / 60000);
+        text += min < 120 ? ` (${min}분 전)` : ` (${Math.round(min / 60)}시간 전)`;
+      } else {
+        text += " (오래된 신호)";
+      }
     }
     el.dataset.state = state;
     el.textContent = text;
@@ -508,7 +530,9 @@ window.addEventListener("message", (e) => {
   const clampSize = (px) => {
     const t = total();                         // 방이 숨어 있으면 0 → 위쪽 한도는 걸지 않음
     const max = t > 0 ? t - BAR - MIN_BOARD : Infinity;
-    return Math.round(Math.max(MIN_CHAT, Math.min(px, max)));
+    // 폰 세로: 대화칸은 화면 1/3 아래로 안 줄어듦(더 작게는 경계선 톡 = 접기) (K 6721·6724)
+    const min = !wide.matches && COARSE.matches && t > 0 ? Math.max(MIN_CHAT, Math.round(t / 3)) : MIN_CHAT;
+    return Math.round(Math.max(min, Math.min(px, max)));
   };
   function apply(px) {
     if (px == null) { room.style.removeProperty("--chat-size"); return; }
@@ -524,7 +548,15 @@ window.addEventListener("message", (e) => {
     const chat = room.querySelector(".chat-pane");
     return wide.matches ? chat.getBoundingClientRect().width : chat.getBoundingClientRect().height;
   }
-  let dragging = false;
+  let dragging = false, downAt = null, moved = false;
+  // 접기·펴기: 폰 세로에서 경계선을 끌지 않고 톡 누르면 대화 기록 접기/펴기 (K 6724·6726). 기기에 기억
+  const MIN_KEY = "wb-chat-min";
+  function setMin(on) {
+    room.classList.toggle("chat-min", on);
+    try { on ? localStorage.setItem(MIN_KEY, "1") : localStorage.removeItem(MIN_KEY); } catch (_) { /* 무시 */ }
+    if (!on) { const log = $("chat-log"); log.scrollTop = log.scrollHeight; }
+  }
+  try { if (localStorage.getItem(MIN_KEY) === "1") room.classList.add("chat-min"); } catch (_) { /* 무시 */ }
   function sizeAt(e) {
     const r = room.getBoundingClientRect();
     return wide.matches ? (r.right - e.clientX - BAR / 2) : (r.bottom - e.clientY - BAR / 2);
@@ -532,19 +564,28 @@ window.addEventListener("message", (e) => {
   bar.addEventListener("pointerdown", (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     dragging = true;
+    downAt = { x: e.clientX, y: e.clientY };
+    moved = false;
     bar.setPointerCapture(e.pointerId);
     bar.classList.add("dragging");
     room.classList.add("resizing");
     e.preventDefault();
   });
-  bar.addEventListener("pointermove", (e) => { if (dragging) apply(sizeAt(e)); });
+  bar.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    if (!moved && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 6) return;   // 톡 누름과 끌기 구분
+    moved = true;
+    if (room.classList.contains("chat-min")) setMin(false);
+    apply(sizeAt(e));
+  });
   const end = (e) => {
     if (!dragging) return;
     dragging = false;
     bar.classList.remove("dragging");
     room.classList.remove("resizing");
     try { bar.releasePointerCapture(e.pointerId); } catch (_) { /* 무시 */ }
-    save(current());
+    if (moved) { save(current()); return; }
+    if (e.type === "pointerup" && !wide.matches) setMin(!room.classList.contains("chat-min"));
   };
   bar.addEventListener("pointerup", end);
   bar.addEventListener("pointercancel", end);

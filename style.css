@@ -181,13 +181,18 @@ main { flex: 1; display: flex; min-height: 0; }
 .back { color: var(--muted); text-decoration: none; font-size: 0.9rem; white-space: nowrap; }
 .room-title { font-family: var(--serif); font-weight: 500; font-size: 1.05rem; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-label { font-size: 0.9rem; color: var(--muted); }
+/* 대화칸 접기 (K 6721·6724): 폰 세로에서 경계선을 톡 누르면 대화 기록만 접고 입력창은 남김. '대화칸' 글자는 없앰 (K 6726) */
+.room.chat-min .chat-log { display: none; }
+.room.chat-min .splitter::after { width: 56px; background: var(--accent); opacity: 0.9; }
+.room.chat-min { grid-template-rows: minmax(0, 1fr) 12px auto; }
 .board-frame { flex: 1; width: 100%; border: 0; background: var(--card); min-height: 0; }
 .chat-pane { background: var(--paper); }
 
 /* PC(가로·넓은 화면) = 왼쪽 칠판 / 오른쪽 대화칸 */
 @media (min-width: 900px) and (orientation: landscape) {
-  .room { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) 12px var(--chat-size, clamp(260px, 24vw, 360px)); }
+  .room, .room.chat-min { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) 12px var(--chat-size, clamp(260px, 24vw, 360px)); }
   .chat-pane { border-top: 0; }
+  .room.chat-min .chat-log { display: block; }   /* 접기는 세로 화면만 */
   .splitter { cursor: col-resize; border: 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
   .splitter::after { width: 4px; height: 36px; }
 }
@@ -266,3 +271,18 @@ main { flex: 1; display: flex; min-height: 0; }
 .send-btn:disabled { opacity: 0.4; cursor: default; }
 .send-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chat-pane .error { margin: 0 14px 8px; }
+
+/* 손가락 화면(폰·태블릿) — PC는 그대로 (K 6721·6724) */
+@media (pointer: coarse) {
+  /* 머리줄 한 줄: 방 안에선 위 막대를 숨기고 상태 표시는 칠판 머리로 (app.js placeStatus) */
+  body.in-room .topbar { display: none; }
+  .pane-head { padding: 6px 12px; align-items: center; }
+  .room:not(.chat-min) .splitter { min-height: 12px; }
+  .board-pane .pane-head #board-ts { display: none; }
+  .board-pane .pane-head .status { margin-left: auto; font-size: 0.75rem; max-width: 46vw; padding: 2px 8px; }
+  /* 칠판 버튼: 한 줄, 옆으로 밀기 */
+  .board-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+  .board-tools::-webkit-scrollbar { display: none; }
+  .tool-btn, .tool-note { flex: none; white-space: nowrap; }
+  .tool-btn { padding: 6px 12px; font-size: 0.85rem; }
+}
