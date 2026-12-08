@@ -189,5 +189,25 @@ main { flex: 1; display: flex; min-height: 0; }
   padding-bottom: max(10px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
-.chat-form textarea { resize: vertical; min-height: 44px; max-height: 40vh; }
+.chat-form textarea { resize: vertical; min-height: 44px; max-height: 40vh; border-radius: 22px; padding: 10px 16px; }
+/* 보내기 버튼: 둥근 쪽빛 단추 + 종이비행기 (K 6611) */
+.send-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.send-btn svg { margin-left: 2px; }
+.send-btn:hover { opacity: 0.88; }
+.send-btn:active { transform: scale(0.92); }
+.send-btn:disabled { opacity: 0.4; cursor: default; }
+.send-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chat-pane .error { margin: 0 14px 8px; }

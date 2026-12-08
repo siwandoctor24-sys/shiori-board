@@ -73,8 +73,8 @@
         <div class="pane-head"><span class="pane-label">대화칸</span></div>
         <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
         <form id="chat-form" class="chat-form" autocomplete="off">
-          <textarea id="chat-input" rows="2" maxlength="20000" placeholder="시오리에게 (Ctrl/⌘ + Enter 보내기)"></textarea>
-          <button id="chat-send" class="btn btn-primary" type="submit">보내기</button>
+          <textarea id="chat-input" rows="2" maxlength="20000" placeholder="시오리에게 (Enter 보내기 · Shift+Enter 줄바꿈)"></textarea>
+          <button id="chat-send" class="send-btn" type="submit" aria-label="보내기" title="보내기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l-.02 6.53L15 12 3.38 13.87z" fill="currentColor"/></svg></button>
         </form>
         <p id="chat-error" class="error small" hidden></p>
       </div>
