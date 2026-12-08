@@ -144,7 +144,32 @@ main { flex: 1; display: flex; min-height: 0; }
 .new-board .row { display: flex; gap: 8px; margin-top: 6px; }
 
 /* 방: 폰(세로) = 위 칠판 / 아래 대화칸 */
-.room { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; }
+.room { display: grid; grid-template-rows: minmax(0, 1fr) 12px minmax(0, var(--chat-size, 1fr)); min-height: 0; }
+/* 경계선: 끌어서 크기 조절 (K 6618). 크기는 --chat-size 로, 기기에 기억 */
+.splitter {
+  position: relative;
+  background: var(--paper);
+  cursor: row-resize;
+  touch-action: none;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.splitter::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0.5;
+  transform: translate(-50%, -50%);
+}
+.splitter:hover::after, .splitter.dragging::after { opacity: 0.9; background: var(--accent); }
+.splitter:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.room.resizing { user-select: none; }
+.room.resizing .board-frame { pointer-events: none; }
 .pane { display: flex; flex-direction: column; min-height: 0; }
 .pane-head {
   display: flex;
@@ -157,12 +182,14 @@ main { flex: 1; display: flex; min-height: 0; }
 .room-title { font-family: var(--serif); font-weight: 500; font-size: 1.05rem; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-label { font-size: 0.9rem; color: var(--muted); }
 .board-frame { flex: 1; width: 100%; border: 0; background: var(--card); min-height: 0; }
-.chat-pane { border-top: 1px solid var(--line); background: var(--paper); }
+.chat-pane { background: var(--paper); }
 
 /* PC(가로·넓은 화면) = 왼쪽 칠판 / 오른쪽 대화칸 */
 @media (min-width: 900px) and (orientation: landscape) {
-  .room { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) clamp(260px, 24vw, 360px); }
-  .chat-pane { border-top: 0; border-left: 1px solid var(--line); }
+  .room { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) 12px var(--chat-size, clamp(260px, 24vw, 360px)); }
+  .chat-pane { border-top: 0; }
+  .splitter { cursor: col-resize; border: 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  .splitter::after { width: 4px; height: 36px; }
 }
 
 /* 대화칸 */

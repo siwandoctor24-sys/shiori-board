@@ -284,6 +284,78 @@ function setBoardHtml(html) {
   frame.srcdoc = BOARD_HEAD + inner + BOARD_TAIL;
 }
 
+// ---- 경계선 끌기: 칠판·대화칸 크기 조절 (K 6618) ----
+// 가로(PC) = 대화칸 너비, 세로(폰) = 대화칸 높이. 기기·방향별로 localStorage 에 기억(글자 크기 숫자만).
+(() => {
+  const room = $("room-view");
+  const bar = $("splitter");
+  const wide = window.matchMedia("(min-width: 900px) and (orientation: landscape)");
+  const MIN_CHAT = 160, MIN_BOARD = 120, BAR = 12;
+  const key = () => (wide.matches ? "wb-chat-w" : "wb-chat-h");
+  const total = () => (wide.matches ? room.clientWidth : room.clientHeight);
+  const clampSize = (px) => {
+    const t = total();                         // 방이 숨어 있으면 0 → 위쪽 한도는 걸지 않음
+    const max = t > 0 ? t - BAR - MIN_BOARD : Infinity;
+    return Math.round(Math.max(MIN_CHAT, Math.min(px, max)));
+  };
+  function apply(px) {
+    if (px == null) { room.style.removeProperty("--chat-size"); return; }
+    room.style.setProperty("--chat-size", clampSize(px) + "px");
+  }
+  function load() {
+    let v = null;
+    try { v = parseInt(localStorage.getItem(key()), 10); } catch (_) { /* 저장 막힘 */ }
+    apply(Number.isFinite(v) && v > 0 ? v : null);
+  }
+  function save(px) { try { localStorage.setItem(key(), String(clampSize(px))); } catch (_) { /* 무시 */ } }
+  function current() {
+    const chat = room.querySelector(".chat-pane");
+    return wide.matches ? chat.getBoundingClientRect().width : chat.getBoundingClientRect().height;
+  }
+  let dragging = false;
+  function sizeAt(e) {
+    const r = room.getBoundingClientRect();
+    return wide.matches ? (r.right - e.clientX - BAR / 2) : (r.bottom - e.clientY - BAR / 2);
+  }
+  bar.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    dragging = true;
+    bar.setPointerCapture(e.pointerId);
+    bar.classList.add("dragging");
+    room.classList.add("resizing");
+    e.preventDefault();
+  });
+  bar.addEventListener("pointermove", (e) => { if (dragging) apply(sizeAt(e)); });
+  const end = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    bar.classList.remove("dragging");
+    room.classList.remove("resizing");
+    try { bar.releasePointerCapture(e.pointerId); } catch (_) { /* 무시 */ }
+    save(current());
+  };
+  bar.addEventListener("pointerup", end);
+  bar.addEventListener("pointercancel", end);
+  bar.addEventListener("dblclick", () => {
+    try { localStorage.removeItem(key()); } catch (_) { /* 무시 */ }
+    apply(null);
+  });
+  bar.addEventListener("keydown", (e) => {
+    const grow = wide.matches ? "ArrowLeft" : "ArrowUp";
+    const shrink = wide.matches ? "ArrowRight" : "ArrowDown";
+    if (e.key !== grow && e.key !== shrink) return;
+    e.preventDefault();
+    const px = current() + (e.key === grow ? 24 : -24);
+    apply(px); save(px);
+  });
+  wide.addEventListener("change", load);
+  window.addEventListener("resize", () => {
+    if (room.hidden || !room.style.getPropertyValue("--chat-size")) return;
+    apply(current());
+  });
+  load();
+})();
+
 // ---- 보내기 ----
 $("chat-input").addEventListener("keydown", (e) => {
   // 엔터 = 보내기, 쉬프트+엔터 = 줄바꿈. 한글 조합 중(isComposing) 엔터는 글자 확정이라 보내지 않음 (K 6611)

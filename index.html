@@ -69,6 +69,7 @@
         <!-- 칠판: 칸막이 창. allow-scripts 만 허용(같은 주소·위 창 이동·팝업·폼 권한 없음). 내용은 srcdoc 로만 넣는다. -->
         <iframe id="board-frame" class="board-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="칠판 (읽기 전용)"></iframe>
       </div>
+      <div id="splitter" class="splitter" role="separator" tabindex="0" aria-label="칠판·대화칸 크기 조절 (끌기, 두 번 누르면 원래대로)" title="끌어서 크기 조절 · 두 번 누르면 원래대로"></div>
       <div class="pane chat-pane">
         <div class="pane-head"><span class="pane-label">대화칸</span></div>
         <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
