@@ -295,6 +295,7 @@ function openRoom(board) {
   $("room-title").textContent = board;
   $("board-ts").textContent = "";
   $("chat-error").hidden = true;
+  $("room-view").classList.remove("read-only");
   setBoardHtml(null);
 
   // 방 제목
@@ -307,6 +308,8 @@ function openRoom(board) {
   // 칠판 내용
   viewUnsubs.push(onValue(ref(db, `shiori/rooms/${board}/content`), (snap) => {
     const v = snap.val() || {};
+    // 읽기 전용 칠판: 내용에 <meta name="wb-readonly"> 가 있으면 대화칸을 숨김 (K 6819)
+    $("room-view").classList.toggle("read-only", typeof v.html === "string" && v.html.includes('<meta name="wb-readonly">'));
     setBoardHtml(typeof v.html === "string" ? v.html : null);
     $("board-ts").textContent = typeof v.ts === "number" ? fmtTime(v.ts) + " 고침" : "";
   }, onReadError));

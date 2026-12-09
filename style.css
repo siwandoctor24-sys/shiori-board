@@ -286,3 +286,7 @@ main { flex: 1; display: flex; min-height: 0; }
   .tool-btn, .tool-note { flex: none; white-space: nowrap; }
   .tool-btn { padding: 6px 12px; font-size: 0.85rem; }
 }
+
+/* 읽기 전용 칠판 (내용에 <meta name="wb-readonly">, K 6819): 대화칸·경계선 숨기고 칠판만 */
+.room.read-only .splitter, .room.read-only .chat-pane { display: none !important; }
+.room.read-only, .room.read-only.chat-min { grid-template-rows: minmax(0, 1fr) !important; grid-template-columns: minmax(0, 1fr) !important; }
