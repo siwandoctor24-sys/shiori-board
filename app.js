@@ -22,6 +22,7 @@ function showDiag(text) {
   bar.textContent += (bar.textContent ? "\n" : "") + new Date().toLocaleTimeString("ko-KR") + " " + String(text).slice(0, 400);
 }
 window.addEventListener("error", (e) => showDiag("오류: " + (e.message || e.type) + (e.filename ? " @" + e.filename.split("/").pop() + ":" + e.lineno : "")));
+document.addEventListener("securitypolicyviolation", (e) => showDiag("CSP 막음: " + e.effectiveDirective + " " + String(e.blockedURI).slice(0, 80)));
 window.addEventListener("unhandledrejection", (e) => showDiag("오류(약속): " + ((e.reason && (e.reason.code || e.reason.message)) || e.reason)));
 
 // ---- 정해 둔 값 ----
