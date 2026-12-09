@@ -79,6 +79,15 @@ if (String(firebaseConfig.apiKey).startsWith("FILL_") || String(firebaseConfig.p
   throw new Error("config placeholder");
 }
 
+showDiag("진단판 v5 실행됨");
+// Firebase DB 는 한 번 안내받은 서버 주소를 브라우저에 기억해 두고 계속 거기로 감(firebase:host:…).
+// 그 서버가 바뀌면 그 폰만 연결을 못 함 → 열 때마다 기억을 지우고 기본 주소부터 다시 (K 6866)
+try {
+  for (const k of Object.keys(localStorage)) {
+    if (k.startsWith("firebase:host:")) { showDiag("옛 서버 주소 기억 지움: " + localStorage.getItem(k)); localStorage.removeItem(k); }
+  }
+} catch (_) { /* 저장소를 못 쓰는 브라우저면 넘어감 */ }
+
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getDatabase(app);
