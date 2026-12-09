@@ -201,6 +201,14 @@ async function boardTimes(key, titleTs) {
     const first = await get(query(ref(db, `k_msgs/${key}`), limitToFirst(1)));
     first.forEach((c) => { created = pushKeyTime(c.key); });
   } catch (_) { /* 읽기 실패 → 빈칸 */ }
+  // 시오리가 만든 칠판(원장님 글 없음)은 시오리 첫 답, 그것도 없으면 목록 칸을 만든 시각 (K 6872)
+  if (created === null) {
+    try {
+      const r = await get(query(ref(db, `shiori/rooms/${key}/replies`), limitToFirst(1)));
+      r.forEach((c) => { created = pushKeyTime(c.key); });
+    } catch (_) { /* 무시 */ }
+  }
+  if (created === null && typeof titleTs === "number" && titleTs > 0) created = titleTs;
   for (const p of [`k_msgs/${key}`, `shiori/rooms/${key}/replies`]) {
     try { updated = Math.max(updated, await lastTs(p)); } catch (_) { /* 무시 */ }
   }
