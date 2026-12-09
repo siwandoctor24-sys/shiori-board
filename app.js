@@ -10,6 +10,20 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 import { firebaseConfig } from "./config.js";
 
+// ---- 오류 보기 (폰은 콘솔을 못 보니 화면 아래에 빨간 글로, K 6853) ----
+function showDiag(text) {
+  let bar = document.getElementById("diag-bar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "diag-bar";
+    bar.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#b00020;color:#fff;font:12px/1.4 monospace;padding:6px 8px;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-all";
+    document.body.appendChild(bar);
+  }
+  bar.textContent += (bar.textContent ? "\n" : "") + new Date().toLocaleTimeString("ko-KR") + " " + String(text).slice(0, 400);
+}
+window.addEventListener("error", (e) => showDiag("오류: " + (e.message || e.type) + (e.filename ? " @" + e.filename.split("/").pop() + ":" + e.lineno : "")));
+window.addEventListener("unhandledrejection", (e) => showDiag("오류(약속): " + ((e.reason && (e.reason.code || e.reason.message)) || e.reason)));
+
 // ---- 정해 둔 값 ----
 const BOARD_NAME = /^[A-Za-z0-9_-]{1,40}$/;   // database.rules.json 과 같은 모양
 const MAX_TEXT = 20000;                       // 규칙의 글 길이 한도와 같게
@@ -67,6 +81,10 @@ if (String(firebaseConfig.apiKey).startsWith("FILL_") || String(firebaseConfig.p
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getDatabase(app);
+// 서버 연결 상태 (진단용, K 6853): 12초 안에 연결 안 되면 빨간 글
+let dbConnected = false;
+onValue(ref(db, ".info/connected"), (s) => { dbConnected = s.val() === true; });
+setTimeout(() => { if (!dbConnected) showDiag("12초째 서버 연결 안 됨 (.info/connected)"); }, 12000);
 const provider = new GoogleAuthProvider();
 provider.setCustomParameters({ prompt: "select_account" });
 
@@ -89,6 +107,7 @@ function isDenied(err) {
   return code.includes("permission") || msg.includes("permission");
 }
 function onReadError(err) {
+  showDiag("읽기 오류: " + ((err && (err.code || err.message)) || err));
   if (isDenied(err)) {
     stopAll();
     show("denied-view");
@@ -143,7 +162,10 @@ window.addEventListener("hashchange", () => { if (currentUser) route(); });
 // ---- 시오리 상태 ----
 function watchStatus() {
   const el = $("status");
+  let gotStatus = false;
+  setTimeout(() => { if (!gotStatus && currentUser) showDiag("12초째 서버 자료를 못 받음 (shiori/status)"); }, 12000);
   statusUnsub = onValue(ref(db, "shiori/status"), (snap) => {
+    gotStatus = true;
     const v = snap.val() || {};
     const state = Object.prototype.hasOwnProperty.call(STATUS_TEXT, v.state) ? v.state : "unknown";
     let text = state === "unknown" ? "시오리 상태 모름" : STATUS_TEXT[state];
