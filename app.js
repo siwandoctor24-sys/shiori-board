@@ -290,7 +290,7 @@ function purgePaths(key, keyRe) {
 const IMG_PREFIX = "data:image/png;base64,";  // 규칙 img beginsWith·듣는 장치와 같게
 const MAX_IMG = 300000;                       // data URL 전체 글자 수 (규칙 img 길이 한도와 같게)
 const IMG_SIDES = [1200, 900, 700, 500];      // 보낼 그림 긴 변 — 한도를 넘으면 차례로 줄여 다시
-const PAD_EMPTY_TEXT = "✏️ 그림";             // 그림만 보낼 때 글 칸 (규칙: 글은 1자 이상)
+const PAD_EMPTY_TEXT = "🎨 그림";             // 그림만 보낼 때 글 칸 (규칙: 글은 1자 이상)
 // 긴 변이 maxSide 를 넘으면 비율 그대로 줄임 (키우지는 않음)
 function fitSize(w, h, maxSide) {
   const W = Math.max(1, Math.round(Number(w) || 0));
@@ -1096,11 +1096,22 @@ function sendMsg(board, text, img) {
 // ---- 펜 그림판 A (K 7637): 대화칸 ✏️ → 빈 캔버스. 서피스 펜(필압·손바닥 무시)·폰 손가락·마우스 ----
 // 그린 것은 마지막 방 하나만 기억(닫았다 열어도 남음, 다른 방에서 열면 비움) → 보내면 비움.
 // 종이(흰색, 보낼 그림과 같음)는 W×H 고정, 화면이 바뀌면 비율 그대로 맞춰 보여 줌(바깥은 회색)
-const PAD_COLORS = { k: "#1d1d1f", r: "#d0312d", b: "#1f5fbf" };
+const PAD_COLORS = { k: "#1d1d1f", r: "#d0312d", b: "#1f5fbf", g: "#2e9e4f", o: "#e8741c", y: "#f2c200", p: "#7b3fbf", n: "#8a5a2b", a: "#8e8e93" };
+// 선 굵기 4단계 (K 7708). 지우개는 고른 굵기의 몇 배
+const PAD_SIZES = { s: 1.5, m: 3, l: 7, x: 14 };
 const PAD_BASE = { pen: 3, erase: 22 };
+// 색 값: 정해 둔 글자(k·r·…) 또는 '다른 색'에서 고른 #rrggbb 만 받음
+function padColor(c) {
+  if (typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c)) return c;
+  return PAD_COLORS[c] || PAD_COLORS.k;
+}
+function padWidthBase(erase, size) {
+  const b = PAD_SIZES[size] || PAD_BASE.pen;
+  return erase ? Math.max(PAD_BASE.erase, b * 3) : b;
+}
 const PAD_OUTSIDE = "#cfccc4";
 const pad = {
-  items: [], color: "k", erase: false, active: null, filter: makePenFilter(), board: null,
+  items: [], color: "k", size: "m", erase: false, active: null, filter: makePenFilter(), board: null,
   W: 0, H: 0, fit: { s: 1, ox: 0, oy: 0 }, sending: false,
 };
 
@@ -1109,7 +1120,7 @@ function padSize() {
   return { w: Math.max(1, r.width), h: Math.max(1, r.height) };
 }
 function strokeStyle(ctx, s) {
-  ctx.strokeStyle = s.erase ? "#ffffff" : (PAD_COLORS[s.color] || PAD_COLORS.k);
+  ctx.strokeStyle = s.erase ? "#ffffff" : padColor(s.color);
   ctx.fillStyle = ctx.strokeStyle;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -1183,12 +1194,16 @@ function padButtons() {
   for (const b of document.querySelectorAll(".pad-color")) {
     b.setAttribute("aria-pressed", String(!pad.erase && b.dataset.color === pad.color));
   }
+  $("pad-custom").parentElement.setAttribute("aria-pressed", String(!pad.erase && pad.color.startsWith("#")));
+  for (const b of document.querySelectorAll(".pad-size")) {
+    b.setAttribute("aria-pressed", String(b.dataset.size === pad.size));
+  }
   $("pad-erase").setAttribute("aria-pressed", String(pad.erase));
 }
 function padPoint(e) {
   const r = $("pad-canvas").getBoundingClientRect();
   const [x, y] = toPaper(e.clientX - r.left, e.clientY - r.top, pad.fit);
-  return [x, y, strokeWidth(e.pointerType, e.pressure, pad.erase ? PAD_BASE.erase : PAD_BASE.pen)];
+  return [x, y, strokeWidth(e.pointerType, e.pressure, padWidthBase(pad.erase, pad.size))];
 }
 
 function padOpen() {
@@ -1220,6 +1235,14 @@ function padClose() {
   $("pad-close").addEventListener("click", padClose);
   for (const b of document.querySelectorAll(".pad-color")) {
     b.addEventListener("click", () => { pad.color = b.dataset.color in PAD_COLORS ? b.dataset.color : "k"; pad.erase = false; padButtons(); });
+  }
+  // 다른 색: 고르는 창에서 바꾸면 바로 그 색으로 (K 7708)
+  const pickCustom = () => { pad.color = padColor($("pad-custom").value); if (!pad.color.startsWith("#")) pad.color = "k"; pad.erase = false; padButtons(); };
+  $("pad-custom").addEventListener("input", pickCustom);
+  $("pad-custom").addEventListener("change", pickCustom);
+  $("pad-custom").addEventListener("click", pickCustom);   // 같은 색을 다시 고를 때도 그 색으로
+  for (const b of document.querySelectorAll(".pad-size")) {
+    b.addEventListener("click", () => { pad.size = b.dataset.size in PAD_SIZES ? b.dataset.size : "m"; padButtons(); });
   }
   $("pad-erase").addEventListener("click", () => { pad.erase = !pad.erase; padButtons(); });
   $("pad-undo").addEventListener("click", () => {

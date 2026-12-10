@@ -374,6 +374,21 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
 .dot-k { background: #1d1d1f; }
 .dot-r { background: #d0312d; }
 .dot-b { background: #1f5fbf; }
+.dot-g { background: #2e9e4f; }
+.dot-o { background: #e8741c; }
+.dot-y { background: #f2c200; }
+.dot-p { background: #7b3fbf; }
+.dot-n { background: #8a5a2b; }
+.dot-a { background: #8e8e93; }
+.pad-color, .pad-size, .pad-custom { min-width: 36px; padding: 4px 6px; }
+.pad-custom { display: inline-flex; align-items: center; justify-content: center; }
+.pad-custom input { width: 22px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
+.pad-sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+.sz { display: inline-block; border-radius: 50%; background: var(--ink); vertical-align: middle; }
+.sz-s { width: 4px; height: 4px; }
+.sz-m { width: 7px; height: 7px; }
+.sz-l { width: 12px; height: 12px; }
+.sz-x { width: 18px; height: 18px; }
 .pad-canvas {
   flex: 1;
   min-height: 0;
