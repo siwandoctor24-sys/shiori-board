@@ -130,17 +130,65 @@ main { flex: 1; display: flex; min-height: 0; }
 .list-wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 40px; width: 100%; }
 .section-title { font-family: var(--serif); font-weight: 500; font-size: 1.2rem; margin: 0 0 12px; }
 .board-list { list-style: none; margin: 0 0 24px; padding: 0; border-top: 1px solid var(--line); }
-.board-link {
+/* 한 줄 = 칠판 이름(누르면 들어감) + 메뉴 ✏️📌🗑️ (K 7347) */
+.board-item {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 4px 4px 8px;
+  border-bottom: 1px solid var(--line);
+}
+/* 고정 칠판: 📌 + 연한 쪽빛 바탕 */
+.board-item.pinned { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.board-link {
+  flex: 1 1 8rem;              /* 폰(360px)에서도 이름 + 버튼 3개가 한 줄 */
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 12px;
-  padding: 14px 4px;
-  border-bottom: 1px solid var(--line);
+  gap: 2px 12px;
+  padding: 10px 0;
   color: var(--ink);
   text-decoration: none;
 }
+.board-title { overflow-wrap: anywhere; }
 .board-link:hover .board-title { color: var(--accent); }
+.board-actions { display: flex; gap: 2px; flex: none; margin-left: auto; }
+.icon-btn {
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+.icon-btn:hover, .icon-btn:focus-visible { opacity: 1; filter: none; border-color: var(--line); }
+.icon-btn.on { opacity: 1; filter: none; }
+.icon-btn:disabled { opacity: 0.3; cursor: default; }
+.icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btn-small { padding: 6px 14px; font-size: 0.9rem; }
+.btn-warn { border-color: var(--danger); color: var(--danger); }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.edit-row, .confirm-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; }
+.edit-row .edit-input { flex: 1 1 10rem; width: auto; }
+.confirm-row span { flex: 1 1 100%; font-size: 0.9rem; }
+/* 휴지통 */
+.trash-box { margin: 0 0 24px; }
+.trash-box summary { cursor: pointer; color: var(--muted); padding: 8px 4px; min-height: 44px; display: flex; align-items: center; }
+.trash-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.trash-item { padding: 8px 4px; border-bottom: 1px solid var(--line); opacity: 0.85; }
+.trash-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.trash-actions { display: flex; gap: 8px; margin-top: 6px; }
+.purge-row p { margin: 6px 0; }
+.purge-row .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.purge-row .edit-input { flex: 1 1 10rem; width: auto; }
 .new-board .row { display: flex; gap: 8px; margin-top: 6px; }
 
 /* 방: 폰(세로) = 위 칠판 / 아래 대화칸 */
@@ -285,6 +333,10 @@ main { flex: 1; display: flex; min-height: 0; }
   .board-tools::-webkit-scrollbar { display: none; }
   .tool-btn, .tool-note { flex: none; white-space: nowrap; }
   .tool-btn { padding: 6px 12px; font-size: 0.85rem; }
+  /* 목록 메뉴: 손가락 크기 44px (K 7347) */
+  .icon-btn { width: 44px; height: 44px; font-size: 1.15rem; opacity: 0.8; }
+  .btn-small { min-height: 44px; padding: 8px 16px; }
+  .edit-input { min-height: 44px; }
 }
 
 /* 읽기 전용 칠판 (내용에 <meta name="wb-readonly">, K 6819): 대화칸·경계선 숨기고 칠판만 */

@@ -6,7 +6,7 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
-  getDatabase, ref, onValue, push, serverTimestamp, query, limitToLast, limitToFirst, get,
+  getDatabase, ref, onValue, push, serverTimestamp, query, limitToLast, limitToFirst, get, update,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 import { firebaseConfig } from "./config.js";
 
@@ -219,45 +219,341 @@ async function boardTimes(key, titleTs) {
   return { created, updated: updated || null };
 }
 
+// ---- 목록 로직 (순수 함수 — 화면·Firebase 안 건드림. 시험 t/list-test 가 이 구역만 떼어 돌림) ----
+// 원장님 칸 k_boards/{board} = {name?, pinned?, trashed?, ts} (K 7347·7352): 이름·고정·휴지통은 원장님 계정만 씀.
+// 보이는 이름 = 원장님이 붙인 이름 > 시오리 목록 제목 > 속 이름. 휴지통 = 목록에서 숨김(데이터는 그대로).
+const NAME_MAX = 40;                          // 새 칠판 이름 한도와 같게 (규칙 k_boards name 40자)
+function cleanName(s) {
+  if (typeof s !== "string") return "";
+  const t = s.normalize("NFC").replace(/\p{Cf}/gu, "").replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ")
+    .replace(/\s+/g, " ").trim();
+  let out = "";
+  for (const ch of t) {                       // 글자 중간(이모지 반쪽)에서 자르지 않게
+    if (out.length + ch.length > NAME_MAX) break;
+    out += ch;
+  }
+  return out.trim();
+}
+function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
+function buildBoardList(boards, meta, keyRe) {
+  const b = isObj(boards) ? boards : {};
+  const m = isObj(meta) ? meta : {};
+  const live = [], trash = [];
+  for (const key of new Set([...Object.keys(b), ...Object.keys(m)])) {
+    if (!keyRe.test(key)) continue;
+    const bv = isObj(b[key]) ? b[key] : null;
+    const mv = isObj(m[key]) ? m[key] : {};
+    const sTitle = bv && typeof bv.title === "string" ? bv.title : "";
+    const it = {
+      key,
+      name: cleanName(mv.name) || sTitle || key,
+      ts: bv && typeof bv.ts === "number" ? bv.ts : (typeof mv.ts === "number" ? mv.ts : 0),
+      pinned: mv.pinned === true,
+      trashed: typeof mv.trashed === "number" ? mv.trashed : null,
+    };
+    (it.trashed !== null ? trash : live).push(it);
+  }
+  const byKey = (x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0);
+  // 고정이 위, 고정끼리·일반끼리는 예전처럼 목록 시각(ts) 새것부터 (K 7347)
+  live.sort((x, y) => (Number(y.pinned) - Number(x.pinned)) || (y.ts - x.ts) || byKey(x, y));
+  trash.sort((x, y) => (y.trashed - x.trashed) || byKey(x, y));
+  return { live, trash };
+}
+// 영구 삭제 확인: 칠판 이름을 똑같이 쳐야 함 (앞뒤 빈칸·겹 빈칸은 봐줌)
+function nameMatches(typed, name) {
+  const a = cleanName(typed);
+  return a.length > 0 && a === cleanName(name);
+}
+// 영구 삭제 때 한 번에(원자적으로) 지우는 곳 — 이 칠판의 데이터 전부 (rules: 휴지통에 있는 칠판만 원장님이 지울 수 있음)
+function purgePaths(key, keyRe) {
+  if (!keyRe.test(key)) return null;
+  return {
+    [`k_msgs/${key}`]: null,               // 원장님 글
+    [`shiori/rooms/${key}`]: null,         // 시오리 답(replies)·칠판 내용(content)
+    [`shiori/boards/${key}`]: null,        // 목록 칸(제목·시각)
+    [`k_boards/${key}`]: null,             // 이름·고정·휴지통 표시
+  };
+}
+// ---- 목록 로직 끝 ----
+
 let listGen = 0;
+let listBoards = null;        // shiori/boards 값
+let listMeta = null;          // k_boards 값 (규칙 바꾸기 전엔 읽기 거절 → 빈 것으로)
+let metaOk = true;            // k_boards 를 읽을 수 있나
+let listEdit = null;          // 지금 여는 중인 칸 {key, mode: "rename"|"trash"|"purge", value}
+const timesCache = new Map(); // key → {ts, p} (이름·고정만 바뀌면 시각을 다시 안 읽음)
+
 function openList() {
   show("list-view");
-  const list = $("board-list");
+  listBoards = null; listMeta = null; metaOk = true; listEdit = null;
+  timesCache.clear();           // 목록을 새로 열 때마다 시각은 다시 읽음(예전과 같게)
+  listMsg("");
   viewUnsubs.push(onValue(ref(db, "shiori/boards"), (snap) => {
-    const gen = ++listGen;
-    const items = [];
-    snap.forEach((child) => {
-      const key = child.key;
-      if (!BOARD_NAME.test(key)) return;
-      const v = child.val() || {};
-      items.push({ key, title: typeof v.title === "string" ? v.title : key, ts: typeof v.ts === "number" ? v.ts : 0 });
-    });
-    items.sort((a, b) => b.ts - a.ts);
-    list.replaceChildren();
-    for (const it of items) {
-      const li = document.createElement("li");
-      const a = document.createElement("a");
-      a.href = "#/b/" + encodeURIComponent(it.key);
-      a.className = "board-link";
-      const t = document.createElement("span");
-      t.className = "board-title";
-      t.textContent = it.title;
-      const d = document.createElement("span");
-      d.className = "muted small board-times";
-      d.textContent = fmtTime(it.ts);
-      a.append(t, d);
-      li.append(a);
-      list.append(li);
-      boardTimes(it.key, it.ts).then(({ created, updated }) => {
-        if (gen !== listGen) return;           // 목록이 새로 그려졌으면 버림
-        const parts = [];
-        if (created) parts.push("만든 " + fmtTime(created));
-        if (updated) parts.push("최근 " + fmtTime(updated));
-        if (parts.length) d.textContent = parts.join(" · ");
-      });
-    }
-    $("board-empty").hidden = items.length > 0;
+    listBoards = snap.val();
+    renderList();
   }, onReadError));
+  viewUnsubs.push(onValue(ref(db, "k_boards"), (snap) => {
+    metaOk = true;
+    listMeta = snap.val();
+    renderList();
+  }, (err) => {
+    // 규칙에 k_boards 가 아직 없으면 여기만 거절 — 목록은 예전처럼 보이고 메뉴만 못 씀
+    metaOk = false;
+    listMeta = null;
+    if (!isDenied(err)) notice("데이터를 읽지 못했어요. 잠시 뒤 새로고침해 주세요.");
+    else renderList();
+  }));
+  viewUnsubs.push(() => { listEdit = null; });
+}
+
+function listMsg(text) {
+  const el = $("list-error");
+  el.textContent = text || "";
+  el.hidden = !text;
+}
+function writeErr(e) {
+  return isDenied(e)
+    ? "아직 저장할 수 없어요 — 보안 규칙(k_boards) 바꾸기 전이거나 원장님 계정이 아니에요."
+    : "저장하지 못했어요. 다시 눌러 주세요.";
+}
+function metaWrite(key, fields) {
+  if (!BOARD_NAME.test(key)) return Promise.reject(new Error("bad key"));
+  return update(ref(db, `k_boards/${key}`), Object.assign({}, fields, { ts: serverTimestamp() }));
+}
+function endEdit() {
+  listEdit = null;
+  renderList(true);
+}
+
+function mkBtn(label, aria, cls, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "icon-btn " + (cls || "");
+  b.textContent = label;
+  b.setAttribute("aria-label", aria);
+  b.title = aria;
+  b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); onClick(b); });
+  return b;
+}
+
+function renderList(force) {
+  if (listBoards === null && listMeta === null) return;
+  if (listEdit && !force) return;   // 이름 쓰는 중·확인 중엔 다시 그리지 않음(쓰던 글 지키기) — 끝나면 endEdit 이 최신으로 다시 그림
+  const gen = ++listGen;
+  const { live, trash } = buildBoardList(listBoards, listMeta, BOARD_NAME);
+  const list = $("board-list");
+  list.replaceChildren();
+  for (const it of live) list.append(liveRow(it, gen));
+  $("board-empty").hidden = live.length > 0;
+  $("menu-off").hidden = metaOk;
+  // 휴지통 (n)
+  const box = $("trash-box");
+  box.hidden = trash.length === 0;
+  $("trash-count").textContent = String(trash.length);
+  const tl = $("trash-list");
+  tl.replaceChildren();
+  for (const it of trash) tl.append(trashRow(it));
+  if (listEdit) {
+    const f = document.querySelector(".board-item .edit-input, .trash-item .edit-input");
+    if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+  }
+}
+
+function liveRow(it, gen) {
+  const li = document.createElement("li");
+  li.className = "board-item" + (it.pinned ? " pinned" : "");
+  const editing = listEdit && listEdit.key === it.key ? listEdit : null;
+
+  if (editing && editing.mode === "rename") {
+    const form = document.createElement("form");
+    form.className = "edit-row";
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "edit-input";
+    inp.maxLength = NAME_MAX;
+    inp.value = editing.value;
+    inp.setAttribute("aria-label", "새 칠판 이름");
+    inp.addEventListener("input", () => { editing.value = inp.value; });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); endEdit(); } });
+    const ok = document.createElement("button");
+    ok.type = "submit";
+    ok.className = "btn btn-primary btn-small";
+    ok.textContent = "저장";
+    const no = document.createElement("button");
+    no.type = "button";
+    no.className = "btn btn-small";
+    no.textContent = "취소";
+    no.addEventListener("click", endEdit);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = cleanName(inp.value);
+      if (!name) { listMsg("이름을 넣어 주세요."); return; }
+      ok.disabled = true;
+      metaWrite(it.key, { name })
+        .then(() => { listMsg(""); endEdit(); })
+        .catch((e2) => { listMsg(writeErr(e2)); ok.disabled = false; });
+    });
+    form.append(inp, ok, no);
+    li.append(form);
+    return li;
+  }
+
+  const a = document.createElement("a");
+  a.href = "#/b/" + encodeURIComponent(it.key);
+  a.className = "board-link";
+  const t = document.createElement("span");
+  t.className = "board-title";
+  t.textContent = (it.pinned ? "📌 " : "") + it.name;   // 글자로만
+  const d = document.createElement("span");
+  d.className = "muted small board-times";
+  d.textContent = fmtTime(it.ts);
+  a.append(t, d);
+  li.append(a);
+  fillTimes(it, d, gen);
+
+  if (editing && editing.mode === "trash") {
+    const box = document.createElement("div");
+    box.className = "confirm-row";
+    const q = document.createElement("span");
+    q.textContent = "휴지통으로 옮길까요? (목록에서만 숨김 — 내용은 남아요)";
+    const yes = document.createElement("button");
+    yes.type = "button";
+    yes.className = "btn btn-small btn-warn";
+    yes.textContent = "옮기기";
+    const no = document.createElement("button");
+    no.type = "button";
+    no.className = "btn btn-small";
+    no.textContent = "취소";
+    no.addEventListener("click", endEdit);
+    yes.addEventListener("click", () => {
+      yes.disabled = true;
+      metaWrite(it.key, { trashed: serverTimestamp() })
+        .then(() => { listMsg(""); endEdit(); })
+        .catch((e2) => { listMsg(writeErr(e2)); yes.disabled = false; });
+    });
+    box.append(q, yes, no);
+    li.append(box);
+    return li;
+  }
+
+  if (metaOk) {
+    const acts = document.createElement("div");
+    acts.className = "board-actions";
+    acts.append(
+      mkBtn("✏️", "이름 바꾸기", "", () => { listEdit = { key: it.key, mode: "rename", value: it.name }; renderList(true); }),
+      mkBtn("📌", it.pinned ? "고정 풀기" : "맨 위 고정", it.pinned ? "on" : "", (b) => {
+        b.disabled = true;
+        metaWrite(it.key, { pinned: it.pinned ? null : true })
+          .then(() => listMsg(""))
+          .catch((e2) => { listMsg(writeErr(e2)); b.disabled = false; });
+      }),
+      mkBtn("🗑️", "휴지통으로", "", () => { listEdit = { key: it.key, mode: "trash", value: "" }; renderList(true); }),
+    );
+    acts.children[1].setAttribute("aria-pressed", it.pinned ? "true" : "false");
+    li.append(acts);
+  }
+  return li;
+}
+
+function trashRow(it) {
+  const li = document.createElement("li");
+  li.className = "trash-item";
+  const head = document.createElement("div");
+  head.className = "trash-head";
+  const t = document.createElement("span");
+  t.className = "board-title";
+  t.textContent = it.name;
+  const d = document.createElement("span");
+  d.className = "muted small";
+  d.textContent = "버린 " + fmtTime(it.trashed);
+  head.append(t, d);
+  li.append(head);
+  const editing = listEdit && listEdit.key === it.key && listEdit.mode === "purge" ? listEdit : null;
+  if (!editing) {
+    const acts = document.createElement("div");
+    acts.className = "trash-actions";
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "btn btn-small";
+    back.textContent = "되살리기";
+    back.addEventListener("click", () => {
+      back.disabled = true;
+      metaWrite(it.key, { trashed: null })
+        .then(() => listMsg(""))
+        .catch((e2) => { listMsg(writeErr(e2)); back.disabled = false; });
+    });
+    const kill = document.createElement("button");
+    kill.type = "button";
+    kill.className = "btn btn-small btn-warn";
+    kill.textContent = "영구 삭제";
+    kill.addEventListener("click", () => { listEdit = { key: it.key, mode: "purge", value: "" }; renderList(true); });
+    acts.append(back, kill);
+    li.append(acts);
+    return li;
+  }
+  // 영구 삭제 한 번 더 확인: 이름을 똑같이 쳐야 버튼이 켜짐 (K 7352)
+  const form = document.createElement("form");
+  form.className = "purge-row";
+  const p = document.createElement("p");
+  p.className = "small";
+  p.textContent = "영구 삭제하면 되돌릴 수 없어요 (글·답·칠판 내용 모두). 확인하려면 칠판 이름을 똑같이 쳐 주세요: ";
+  const b = document.createElement("b");
+  b.textContent = it.name;
+  p.append(b);
+  const inp = document.createElement("input");
+  inp.type = "text";
+  inp.className = "edit-input";
+  inp.maxLength = 60;
+  inp.value = editing.value;
+  inp.setAttribute("aria-label", "지울 칠판 이름 확인");
+  inp.autocomplete = "off";
+  const go = document.createElement("button");
+  go.type = "submit";
+  go.className = "btn btn-small btn-danger";
+  go.textContent = "영구 삭제";
+  go.disabled = !nameMatches(editing.value, it.name);
+  const no = document.createElement("button");
+  no.type = "button";
+  no.className = "btn btn-small";
+  no.textContent = "취소";
+  no.addEventListener("click", endEdit);
+  inp.addEventListener("input", () => { editing.value = inp.value; go.disabled = !nameMatches(inp.value, it.name); });
+  inp.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); endEdit(); } });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!nameMatches(inp.value, it.name)) return;
+    const paths = purgePaths(it.key, BOARD_NAME);
+    if (!paths) return;
+    go.disabled = true;
+    update(ref(db), paths)
+      .then(() => { listMsg(""); timesCache.delete(it.key); endEdit(); })
+      .catch((e2) => {
+        listMsg(isDenied(e2) ? "영구 삭제 권한이 없어요 — 보안 규칙 바꾸기 전이거나, 휴지통에 없는 칠판이에요." : "지우지 못했어요. 다시 눌러 주세요.");
+        go.disabled = false;
+      });
+  });
+  const row = document.createElement("div");
+  row.className = "row";
+  row.append(inp, go, no);
+  form.append(p, row);
+  li.append(form);
+  return li;
+}
+
+// 만든·최근 시각: 목록 시각(ts)이 같으면 전에 읽은 것을 다시 씀
+function fillTimes(it, d, gen) {
+  let c = timesCache.get(it.key);
+  if (!c || c.ts !== it.ts) {
+    c = { ts: it.ts, p: boardTimes(it.key, it.ts) };
+    timesCache.set(it.key, c);
+  }
+  c.p.then(({ created, updated }) => {
+    if (gen !== listGen) return;           // 목록이 새로 그려졌으면 버림
+    const parts = [];
+    if (created) parts.push("만든 " + fmtTime(created));
+    if (updated) parts.push("최근 " + fmtTime(updated));
+    if (parts.length) d.textContent = parts.join(" · ");
+  });
 }
 
 // 새 칠판 만들기 (K 6650): 이름은 한글 그대로. 칠판 번호는 자동(b + 날짜시각),
@@ -271,18 +567,30 @@ $("new-board").addEventListener("submit", (e) => {
   e.preventDefault();
   const err = $("new-board-error");
   err.hidden = true;
-  const name = $("new-board-name").value.trim().replace(/\s+/g, " ");
-  if (!name || !currentUser) return;
-  if (name.length > 40) {
+  const raw = $("new-board-name").value.trim().replace(/\s+/g, " ");
+  if (!raw || !currentUser) return;
+  if (raw.length > NAME_MAX) {
     err.textContent = "이름은 40자까지예요.";
     err.hidden = false;
     return;
   }
+  const name = cleanName(raw) || raw;
   const key = newBoardKey();
   if (!BOARD_NAME.test(key)) return;
   const btn = $("new-board-btn");
   btn.disabled = true;
-  push(ref(db, `k_msgs/${key}`), { text: "📌 새 칠판: " + name, ts: serverTimestamp(), uid: currentUser.uid })
+  const msg = { text: "📌 새 칠판: " + name, ts: serverTimestamp(), uid: currentUser.uid };
+  // 첫 글 + 원장님 칸 이름(k_boards)을 한 번에 → 목록이 장치·시오리를 기다리지 않고 한글 이름으로 뜸 (K 7347, 이름 흠 고침)
+  // 규칙에 k_boards 가 아직 없으면 거절되므로 예전처럼 첫 글만 다시 보냄
+  const msgKey = push(ref(db, `k_msgs/${key}`)).key;        // 키만 만듦(아직 안 씀)
+  update(ref(db), {
+    [`k_msgs/${key}/${msgKey}`]: msg,
+    [`k_boards/${key}`]: { name, ts: serverTimestamp() },
+  })
+    .catch((e1) => {
+      if (!isDenied(e1)) throw e1;
+      return push(ref(db, `k_msgs/${key}`), msg);
+    })
     .then(() => {
       $("new-board-name").value = "";
       location.hash = "#/b/" + encodeURIComponent(key);
@@ -306,12 +614,22 @@ function openRoom(board) {
   $("room-view").classList.remove("read-only");
   setBoardHtml(null);
 
-  // 방 제목
+  // 방 제목 = 원장님이 붙인 이름(k_boards) > 시오리 목록 제목 > 속 이름 (목록과 같은 차례, K 7347)
+  let sTitle = "", kName = "";
+  const putTitle = () => {
+    const t = kName || sTitle || board;
+    $("room-title").textContent = t;
+    document.title = t + " · 栞(Shiori) board";
+  };
   viewUnsubs.push(onValue(ref(db, `shiori/boards/${board}/title`), (snap) => {
     const t = snap.val();
-    $("room-title").textContent = typeof t === "string" && t ? t : board;
-    document.title = (typeof t === "string" && t ? t : board) + " · 栞(Shiori) board";
+    sTitle = typeof t === "string" ? t : "";
+    putTitle();
   }, onReadError));
+  viewUnsubs.push(onValue(ref(db, `k_boards/${board}/name`), (snap) => {
+    kName = cleanName(snap.val());
+    putTitle();
+  }, () => { kName = ""; putTitle(); }));   // 규칙 바꾸기 전엔 거절 — 예전 제목 그대로
 
   // 칠판 내용
   viewUnsubs.push(onValue(ref(db, `shiori/rooms/${board}/content`), (snap) => {
