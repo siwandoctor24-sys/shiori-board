@@ -278,12 +278,79 @@ function purgePaths(key, keyRe) {
   if (!keyRe.test(key)) return null;
   return {
     [`k_msgs/${key}`]: null,               // 원장님 글
+    [`k_imgs/${key}`]: null,               // 원장님 그림 (펜 그림판 v2)
     [`shiori/rooms/${key}`]: null,         // 시오리 답(replies)·칠판 내용(content)
     [`shiori/boards/${key}`]: null,        // 목록 칸(제목·시각)
     [`k_boards/${key}`]: null,             // 이름·고정·휴지통 표시
   };
 }
 // ---- 목록 로직 끝 ----
+
+// ---- 그림판 로직 (순수 함수 — 화면·Firebase 안 건드림. 시험 t/pad-cases.mjs.txt 가 이 구역만 떼어 돌림, K 7637) ----
+const IMG_PREFIX = "data:image/png;base64,";  // 규칙 img beginsWith·듣는 장치와 같게
+const MAX_IMG = 300000;                       // data URL 전체 글자 수 (규칙 img 길이 한도와 같게)
+const IMG_SIDES = [1200, 900, 700, 500];      // 보낼 그림 긴 변 — 한도를 넘으면 차례로 줄여 다시
+const PAD_EMPTY_TEXT = "✏️ 그림";             // 그림만 보낼 때 글 칸 (규칙: 글은 1자 이상)
+// 긴 변이 maxSide 를 넘으면 비율 그대로 줄임 (키우지는 않음)
+function fitSize(w, h, maxSide) {
+  const W = Math.max(1, Math.round(Number(w) || 0));
+  const H = Math.max(1, Math.round(Number(h) || 0));
+  const s = Math.min(1, maxSide / Math.max(W, H));
+  return { w: Math.max(1, Math.round(W * s)), h: Math.max(1, Math.round(H * s)) };
+}
+function imgOk(s) {
+  return typeof s === "string" && s.startsWith(IMG_PREFIX) && s.length > IMG_PREFIX.length && s.length <= MAX_IMG;
+}
+// 큰 것부터 만들어 보고 한도 안에 드는 첫 판을 고름 (encode(side) → data URL). 다 넘치면 null
+function pickFirstFit(sides, encode) {
+  for (const side of sides) {
+    const url = encode(side);
+    if (imgOk(url)) return { url, side };
+  }
+  return null;
+}
+// 손바닥 거르기: 펜(pen)이 한 번 들어오면 그 뒤 손가락(touch)은 무시. 그림판을 열 때마다 새로 만듦
+function makePenFilter() {
+  let penSeen = false;
+  return {
+    accept(type) {
+      if (type === "pen") { penSeen = true; return true; }
+      if (type === "touch") return !penSeen;
+      return true;                            // 마우스 등
+    },
+    penSeen: () => penSeen,
+  };
+}
+// 선 굵기: 펜은 필압(0~1)으로, 손가락·마우스는 그대로
+function strokeWidth(type, pressure, base) {
+  if (type === "pen" && typeof pressure === "number" && pressure > 0) {
+    return Math.max(base * 0.3, Math.min(base * 2, base * (0.3 + 1.7 * pressure)));
+  }
+  return base;
+}
+// 그린 것 목록: 줄 {color, erase, pts:[[x,y,굵기]…]} 과 전체 지우기 표시 {clear:true}. 되돌리기 = 맨 끝 하나 빼기
+// (전체 지우기도 되돌릴 수 있음). 보이는 줄 = 마지막 전체 지우기 뒤의 줄들
+function visibleStrokes(items) {
+  let start = 0;
+  for (let i = 0; i < items.length; i++) if (items[i] && items[i].clear) start = i + 1;
+  return items.slice(start).filter((s) => s && !s.clear);
+}
+function undoItems(items) { return items.slice(0, -1); }
+function hasInk(items) { return visibleStrokes(items).length > 0; }
+// 종이(v3, 지안 2): 첫 줄을 그을 때(또는 빈 그림판을 열 때)의 캔버스 크기 W×H 를 '종이'로 정해 두고, 줄은 종이 좌표로 저장.
+// 자판이 올라오거나 폰을 돌려 캔버스가 바뀌면 종이를 비율 그대로 줄이거나 키워 가운데 맞춰 보여 줌 → 잘리거나 어긋나지 않음.
+// 보낼 때도 종이 W×H 그대로 내보냄
+function fitPaper(cw, ch, W, H) {
+  const w = Math.max(1, Number(W) || 1), h = Math.max(1, Number(H) || 1);
+  const s = Math.max(1e-6, Math.min(Math.max(1, cw) / w, Math.max(1, ch) / h));
+  return { s, ox: (Math.max(1, cw) - w * s) / 2, oy: (Math.max(1, ch) - h * s) / 2 };
+}
+function toPaper(x, y, f) { return [(x - f.ox) / f.s, (y - f.oy) / f.s]; }
+// 그림 보낼 때 한 번에 쓰는 두 곳 (v2): 그림 데이터 k_imgs/{방}/{글번호} + 글 k_msgs/{방}/{글번호}(img: true)
+function imgPaths(board, key, msg, url) {
+  return { [`k_imgs/${board}/${key}`]: url, [`k_msgs/${board}/${key}`]: msg };
+}
+// ---- 그림판 로직 끝 ----
 
 let listGen = 0;
 let listBoards = null;        // shiori/boards 값
@@ -616,6 +683,7 @@ let currentBoard = null;
 
 function openRoom(board) {
   currentBoard = board;
+  imgCache.clear();
   show("room-view");
   $("room-title").textContent = board;
   $("board-ts").textContent = "";
@@ -661,6 +729,8 @@ function openRoom(board) {
         who,
         key: child.key,
         text: v.text,
+        img: who === "k" && v.img === true,   // 원장님 그림 표시(펜 그림판 v2) — 데이터는 미리보기 때 k_imgs 에서 한 번 get
+        board,
         ts: typeof v.ts === "number" ? v.ts : Date.now(),
       });
     });
@@ -669,7 +739,19 @@ function openRoom(board) {
   viewUnsubs.push(listen(`k_msgs/${board}`, "k"));
   viewUnsubs.push(listen(`shiori/rooms/${board}/replies`, "s"));
 
-  viewUnsubs.push(() => { currentBoard = null; document.title = "栞(Shiori) board"; });
+  viewUnsubs.push(() => { padClose(); currentBoard = null; document.title = "栞(Shiori) board"; });
+}
+
+// 그림 미리보기 (v2): 그 글이 처음 그려질 때 k_imgs/{방}/{글번호} 를 한 번만 get(구독 X). 방을 새로 열면 비움
+const imgCache = new Map();   // "방/글번호" → Promise<data URL | null>
+function loadImg(board, key) {
+  const id = board + "/" + key;
+  if (!imgCache.has(id)) {
+    imgCache.set(id, get(ref(db, `k_imgs/${board}/${key}`))
+      .then((s) => (imgOk(s.val()) ? s.val() : null))
+      .catch(() => null));
+  }
+  return imgCache.get(id);
 }
 
 let lastShownId = "";
@@ -700,6 +782,17 @@ function renderChat(msgs) {
     body.className = "msg-body";
     body.textContent = shown;   // 글자로만 (웹 코드로 해석하지 않음)
     li.append(meta, body);
+    if (m.img) {                // 보낸 그림 작은 미리보기 — 누르면 크게/작게 (data: 그림만, CSP img-src data:)
+      const im = document.createElement("img");
+      im.className = "msg-img";
+      im.alt = "그림 불러오는 중";
+      im.decoding = "async";
+      im.addEventListener("click", () => im.classList.toggle("big"));
+      li.append(im);
+      loadImg(m.board, m.key).then((url) => {
+        if (url) { im.src = url; im.alt = "보낸 그림"; } else { im.alt = "그림을 불러오지 못했어요"; im.classList.add("img-miss"); }
+      });
+    }
     log.append(li);
   }
   // 아래쪽을 보고 있었거나, 맨 끝 글이 새로 온 원장님 글이면 맨 아래로 (K 6701: 보낸 말풍선이 안 보이는 경우)
@@ -952,6 +1045,7 @@ $("chat-input").addEventListener("input", () => { if (!$("chat-input").value) $(
 window.addEventListener("resize", growInput);
 // Esc 는 칠판 칸에도 전달 → 칠판의 활성 팝업 닫기 (K 6677: 버튼으로 연 팝업도 Esc로)
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("pad-view").hidden) { e.preventDefault(); padClose(); return; }   // 그림판이 열려 있으면 그것만 닫음
   if (e.key !== "Escape" || $("room-view").hidden) return;
   const w = $("board-frame").contentWindow;
   if (w) w.postMessage({ t: "sb-key", key: "Escape" }, "*");
@@ -966,7 +1060,7 @@ $("chat-input").addEventListener("keydown", (e) => {
 
 $("chat-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  if (!currentUser || !currentBoard) return;
+  if (!currentUser || !currentBoard || $("chat-send").disabled) return;   // 보내는 중 Enter 두 번 막기 (requestSubmit 은 꺼진 단추로도 보냄)
   const input = $("chat-input");
   const text = input.value.replace(/\s+$/, "");
   if (!text.trim()) return;
@@ -979,7 +1073,7 @@ $("chat-form").addEventListener("submit", (e) => {
   err.hidden = true;
   const btn = $("chat-send");
   btn.disabled = true;
-  push(ref(db, `k_msgs/${currentBoard}`), { text, ts: serverTimestamp(), uid: currentUser.uid })
+  sendMsg(currentBoard, text, null)
     .then(() => { input.value = ""; lastFill = null; $("fill-note").hidden = true; growInput(); const log = $("chat-log"); log.scrollTop = log.scrollHeight; })
     .catch((e2) => {
       err.textContent = isDenied(e2) ? "이 계정으로는 보낼 수 없어요." : "보내지 못했어요. 다시 눌러 주세요.";
@@ -987,3 +1081,272 @@ $("chat-form").addEventListener("submit", (e) => {
     })
     .finally(() => { btn.disabled = false; input.focus(); });
 });
+
+// 원장님 글 보내기 한 길 — 대화칸·그림판 같이 씀. 그림(img)은 data:image/png;base64,… 한 칸 (K 7637)
+// v2: 그림 데이터는 k_imgs/{방}/{글번호}, 글에는 표시 img: true 만 — 둘을 한 번의 update(여러 곳 한꺼번에, 다 되거나 다 안 됨)로
+// (듣는 장치가 다시 이을 때마다 그림까지 다시 받지 않게)
+function sendMsg(board, text, img) {
+  const msg = { text: img && !text.trim() ? PAD_EMPTY_TEXT : text, ts: serverTimestamp(), uid: currentUser.uid };
+  if (!img) return push(ref(db, `k_msgs/${board}`), msg);
+  const key = push(ref(db, `k_msgs/${board}`)).key;          // 키만 만듦(아직 안 씀)
+  msg.img = true;
+  return update(ref(db), imgPaths(board, key, msg, img));
+}
+
+// ---- 펜 그림판 A (K 7637): 대화칸 ✏️ → 빈 캔버스. 서피스 펜(필압·손바닥 무시)·폰 손가락·마우스 ----
+// 그린 것은 마지막 방 하나만 기억(닫았다 열어도 남음, 다른 방에서 열면 비움) → 보내면 비움.
+// 종이(흰색, 보낼 그림과 같음)는 W×H 고정, 화면이 바뀌면 비율 그대로 맞춰 보여 줌(바깥은 회색)
+const PAD_COLORS = { k: "#1d1d1f", r: "#d0312d", b: "#1f5fbf" };
+const PAD_BASE = { pen: 3, erase: 22 };
+const PAD_OUTSIDE = "#cfccc4";
+const pad = {
+  items: [], color: "k", erase: false, active: null, filter: makePenFilter(), board: null,
+  W: 0, H: 0, fit: { s: 1, ox: 0, oy: 0 }, sending: false,
+};
+
+function padSize() {
+  const r = $("pad-canvas").getBoundingClientRect();
+  return { w: Math.max(1, r.width), h: Math.max(1, r.height) };
+}
+function strokeStyle(ctx, s) {
+  ctx.strokeStyle = s.erase ? "#ffffff" : (PAD_COLORS[s.color] || PAD_COLORS.k);
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+}
+function drawSeg(ctx, a, b) {
+  ctx.lineWidth = (a[2] + b[2]) / 2;
+  ctx.beginPath();
+  ctx.moveTo(a[0], a[1]);
+  ctx.lineTo(b[0], b[1]);
+  ctx.stroke();
+}
+function drawStroke(ctx, s) {
+  strokeStyle(ctx, s);
+  const p = s.pts;
+  if (p.length === 1) {
+    ctx.beginPath();
+    ctx.arc(p[0][0], p[0][1], p[0][2] / 2, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  for (let i = 1; i < p.length; i++) drawSeg(ctx, p[i - 1], p[i]);
+}
+// 흰 종이 W×H + 보이는 줄 전부 (좌표는 종이 좌표, scale·ox·oy 로 화면 또는 내보낼 그림에 맞춤). 종이 밖은 잘라 냄
+function paint(ctx, w, h, scale, items, ox = 0, oy = 0) {
+  ctx.setTransform(scale, 0, 0, scale, ox, oy);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  ctx.clip();
+  for (const s of visibleStrokes(items)) drawStroke(ctx, s);
+  ctx.restore();
+}
+function padDpr() { return $("pad-canvas").width / padSize().w; }
+function padCtx() {
+  const ctx = $("pad-canvas").getContext("2d");
+  const d = padDpr();
+  ctx.setTransform(d * pad.fit.s, 0, 0, d * pad.fit.s, d * pad.fit.ox, d * pad.fit.oy);
+  return ctx;
+}
+function padRedraw() {
+  const c = $("pad-canvas");
+  const ctx = c.getContext("2d");
+  const d = padDpr();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = PAD_OUTSIDE;
+  ctx.fillRect(0, 0, c.width, c.height);
+  paint(ctx, pad.W, pad.H, d * pad.fit.s, pad.items, d * pad.fit.ox, d * pad.fit.oy);
+}
+// 종이가 아직 없으면(빈 그림판) 지금 캔버스 크기를 종이로
+function padPaper(force) {
+  const { w, h } = padSize();
+  if (force || !pad.W || !pad.H) { pad.W = w; pad.H = h; }
+}
+function padFit() {
+  const c = $("pad-canvas");
+  const { w, h } = padSize();
+  const dpr = window.devicePixelRatio || 1;
+  c.width = Math.max(1, Math.round(w * dpr));
+  c.height = Math.max(1, Math.round(h * dpr));
+  padPaper(false);
+  pad.fit = fitPaper(w, h, pad.W, pad.H);
+  padRedraw();
+}
+function padButtons() {
+  const ink = hasInk(pad.items);
+  $("pad-undo").disabled = pad.sending || pad.items.length === 0;
+  $("pad-clear").disabled = pad.sending || !ink;
+  $("pad-send").disabled = pad.sending || !ink;
+  for (const b of document.querySelectorAll(".pad-color")) {
+    b.setAttribute("aria-pressed", String(!pad.erase && b.dataset.color === pad.color));
+  }
+  $("pad-erase").setAttribute("aria-pressed", String(pad.erase));
+}
+function padPoint(e) {
+  const r = $("pad-canvas").getBoundingClientRect();
+  const [x, y] = toPaper(e.clientX - r.left, e.clientY - r.top, pad.fit);
+  return [x, y, strokeWidth(e.pointerType, e.pressure, pad.erase ? PAD_BASE.erase : PAD_BASE.pen)];
+}
+
+function padOpen() {
+  if (!currentUser || !currentBoard || $("room-view").hidden) return;
+  if (pad.board !== currentBoard) { pad.items = []; pad.board = currentBoard; }
+  if (pad.items.length === 0) { pad.W = 0; pad.H = 0; }   // 빈 그림판이면 이번 화면 크기로 새 종이
+  pad.filter = makePenFilter();
+  pad.active = null;
+  $("pad-text").value = $("chat-input").value;        // 쓰던 글을 그림판 글 칸으로 (닫으면 되돌려 놓음)
+  $("pad-error").hidden = true;
+  $("pad-view").hidden = false;
+  document.body.classList.add("pad-open");             // 뒤 화면 스크롤 잠금 (캔버스는 touch-action: none)
+  padFit();
+  padButtons();
+}
+function padClose() {
+  if ($("pad-view").hidden) return;
+  pad.active = null;
+  $("chat-input").value = $("pad-text").value;
+  $("pad-view").hidden = true;
+  document.body.classList.remove("pad-open");          // 스크롤 잠금 풂
+  growInput();
+  try { $("pad-open").focus(); } catch (_) { /* 무시 */ }
+}
+
+(() => {
+  const c = $("pad-canvas");
+  $("pad-open").addEventListener("click", padOpen);
+  $("pad-close").addEventListener("click", padClose);
+  for (const b of document.querySelectorAll(".pad-color")) {
+    b.addEventListener("click", () => { pad.color = b.dataset.color in PAD_COLORS ? b.dataset.color : "k"; pad.erase = false; padButtons(); });
+  }
+  $("pad-erase").addEventListener("click", () => { pad.erase = !pad.erase; padButtons(); });
+  $("pad-undo").addEventListener("click", () => {
+    if (pad.active || pad.sending) return;
+    pad.items = undoItems(pad.items);
+    padRedraw();
+    padButtons();
+  });
+  $("pad-clear").addEventListener("click", () => {
+    if (pad.active || pad.sending || !hasInk(pad.items)) return;
+    pad.items.push({ clear: true });                   // 되돌리기로 살릴 수 있음
+    padRedraw();
+    padButtons();
+  });
+
+  c.addEventListener("pointerdown", (e) => {
+    if (pad.sending) { e.preventDefault(); return; }   // 보내는 동안은 못 그림 (보낸 뒤 비울 때 새 줄이 같이 지워지지 않게, 지안 3)
+    if (!pad.filter.accept(e.pointerType)) return;     // 펜을 쓰기 시작했으면 손바닥(touch) 무시
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (pad.active) {
+      // 손바닥이 먼저 닿아 그리던 줄이 있는데 펜이 오면 그 줄은 버림
+      if (pad.active.type === "touch" && e.pointerType === "pen") {
+        pad.items = pad.items.filter((s) => s !== pad.active.s);
+        pad.active = null;
+        padRedraw();
+      } else {
+        return;                                        // 한 번에 한 줄만
+      }
+    }
+    e.preventDefault();
+    if (pad.items.length === 0) {                      // 첫 줄: 지금 화면 크기를 종이로 (지안 2)
+      padPaper(true);
+      pad.fit = fitPaper(padSize().w, padSize().h, pad.W, pad.H);
+      padRedraw();
+    }
+    try { c.setPointerCapture(e.pointerId); } catch (_) { /* 무시 */ }
+    const s = { color: pad.color, erase: pad.erase, pts: [padPoint(e)] };
+    pad.items.push(s);
+    pad.active = { id: e.pointerId, type: e.pointerType, s };
+    drawStroke(padCtx(), s);
+    padButtons();
+  });
+  c.addEventListener("pointermove", (e) => {
+    if (!pad.active || e.pointerId !== pad.active.id) return;
+    e.preventDefault();
+    const list = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
+    const ctx = padCtx();
+    strokeStyle(ctx, pad.active.s);
+    for (const ev of (list.length ? list : [e])) {
+      const pts = pad.active.s.pts;
+      const p = padPoint(ev);
+      const last = pts[pts.length - 1];
+      if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.75) continue;
+      pts.push(p);
+      drawSeg(ctx, last, p);
+    }
+  });
+  const end = (e) => {
+    if (!pad.active || e.pointerId !== pad.active.id) return;
+    try { c.releasePointerCapture(e.pointerId); } catch (_) { /* 무시 */ }
+    pad.active = null;
+    padButtons();
+  };
+  c.addEventListener("pointerup", end);
+  c.addEventListener("pointercancel", end);
+  c.addEventListener("contextmenu", (e) => e.preventDefault());   // 길게 누름 메뉴 막기
+  window.addEventListener("resize", () => { if (!$("pad-view").hidden) padFit(); });
+
+  // 보낼 그림: 종이 W×H 그대로(자판·회전으로 화면이 줄어도 안 잘림), 흰 바탕 PNG, 긴 변 1200 → 한도를 넘으면 900·700·500
+  function padExport() {
+    const W = pad.W, H = pad.H;
+    const dpr = window.devicePixelRatio || 1;
+    return pickFirstFit(IMG_SIDES, (side) => {
+      const sz = fitSize(W * dpr, H * dpr, side);
+      const oc = document.createElement("canvas");
+      oc.width = sz.w;
+      oc.height = sz.h;
+      paint(oc.getContext("2d"), W, H, sz.w / W, pad.items);
+      return oc.toDataURL("image/png");
+    });
+  }
+
+  $("pad-text").addEventListener("keydown", (e) => {
+    // 대화칸과 같게: Enter 보내기 · Shift+Enter 줄바꿈 · 한글 조합 중 Enter 는 보내지 않음
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      $("pad-form").requestSubmit();
+    }
+  });
+  $("pad-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    // 보내는 중이면 무시: requestSubmit 은 꺼진 단추로도 보내므로 Enter 두 번 → 같은 그림 두 번을 여기서 막음 (지안 3)
+    if (pad.sending || !currentUser || !currentBoard || pad.active || !hasInk(pad.items)) return;
+    const err = $("pad-error");
+    const text = $("pad-text").value.replace(/\s+$/, "");
+    if (text.length > MAX_TEXT) {
+      err.textContent = `글이 너무 길어요 (${text.length.toLocaleString()}자 / ${MAX_TEXT.toLocaleString()}자까지).`;
+      err.hidden = false;
+      return;
+    }
+    const out = padExport();
+    if (!out) {
+      err.textContent = "그림이 너무 커서 보낼 수 없어요 — 조금 덜어 내거나 나눠서 보내 주세요.";
+      err.hidden = false;
+      return;
+    }
+    err.hidden = true;
+    pad.sending = true;
+    padButtons();
+    sendMsg(currentBoard, text, out.url)
+      .then(() => {
+        pad.items = [];
+        pad.W = 0;
+        pad.H = 0;
+        $("pad-text").value = "";
+        lastFill = null;
+        $("fill-note").hidden = true;
+        padClose();
+        const log = $("chat-log");
+        log.scrollTop = log.scrollHeight;
+      })
+      .catch((e2) => {
+        err.textContent = isDenied(e2)
+          ? "그림을 보낼 수 없어요 — 보안 규칙(그림 칸)을 바꾸기 전이거나 원장님 계정이 아니에요."
+          : "보내지 못했어요. 다시 눌러 주세요.";
+        err.hidden = false;
+      })
+      .finally(() => { pad.sending = false; padButtons(); });
+  });
+})();

@@ -11,8 +11,8 @@
   <!-- 탭·북마크 아이콘: 쪽빛 둥근 칸에 흰 栞. 새 파일 없이 data: 로 (CSP img-src data: 허용, K 6647) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2334466b'/%3E%3Ctext x='32' y='47' font-size='42' text-anchor='middle' fill='%23ffffff' font-family='Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif'%3E%E6%A0%9E%3C/text%3E%3C/svg%3E">
   <!-- ?v= 는 고칠 때마다 올린다: 브라우저가 옛 css·js 저장본을 새 html과 섞어 쓰지 않게 (K 6628) -->
-  <link rel="stylesheet" href="style.css?v=20261210-3">
-  <script type="module" src="app.js?v=20261210-3"></script>
+  <link rel="stylesheet" href="style.css?v=20261210-4">
+  <script type="module" src="app.js?v=20261210-4"></script>
 </head>
 <body>
   <header class="topbar">
@@ -86,11 +86,31 @@
         <div id="board-tools" class="board-tools" role="toolbar" aria-label="칠판 버튼" hidden></div>
         <p id="fill-note" class="fill-note" hidden>칠판에서 넣은 글이에요 — 읽어 보고 Enter로 보내 주세요</p>
         <form id="chat-form" class="chat-form" autocomplete="off">
+          <button id="pad-open" class="pad-btn" type="button" aria-label="그림 그리기" title="그림 그리기">✏️</button>
           <textarea id="chat-input" rows="1" maxlength="20000" placeholder="시오리에게 (Enter 보내기 · Shift+Enter 줄바꿈)"></textarea>
           <button id="chat-send" class="send-btn" type="submit" aria-label="보내기" title="보내기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l-.02 6.53L15 12 3.38 13.87z" fill="currentColor"/></svg></button>
         </form>
         <p id="chat-error" class="error small" hidden></p>
       </div>
+    </section>
+
+    <!-- 펜 그림판 A (K 7637): 빈 캔버스 → 흰 바탕 PNG 로 원장님 글과 같이 보냄. 캔버스만 touch-action: none -->
+    <section id="pad-view" class="pad" role="dialog" aria-modal="true" aria-label="그림판" hidden>
+      <div class="pad-bar" role="toolbar" aria-label="그림판 도구">
+        <button type="button" class="pad-tool pad-color" data-color="k" aria-label="검정" title="검정"><span class="dot dot-k"></span></button>
+        <button type="button" class="pad-tool pad-color" data-color="r" aria-label="빨강" title="빨강"><span class="dot dot-r"></span></button>
+        <button type="button" class="pad-tool pad-color" data-color="b" aria-label="파랑" title="파랑"><span class="dot dot-b"></span></button>
+        <button id="pad-erase" type="button" class="pad-tool" aria-label="지우개" title="지우개">지우개</button>
+        <button id="pad-undo" type="button" class="pad-tool" aria-label="되돌리기" title="되돌리기">↶</button>
+        <button id="pad-clear" type="button" class="pad-tool" aria-label="전체 지우기" title="전체 지우기">전체 지우기</button>
+        <button id="pad-close" type="button" class="pad-tool pad-close" aria-label="닫기" title="닫기 (Esc)">닫기</button>
+      </div>
+      <canvas id="pad-canvas" class="pad-canvas" aria-label="그리는 곳"></canvas>
+      <p id="pad-error" class="error small" role="alert" hidden></p>
+      <form id="pad-form" class="chat-form pad-form" autocomplete="off">
+        <textarea id="pad-text" rows="1" maxlength="20000" placeholder="같이 보낼 글 (없어도 돼요)"></textarea>
+        <button id="pad-send" class="send-btn" type="submit" aria-label="그림 보내기" title="그림 보내기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l-.02 6.53L15 12 3.38 13.87z" fill="currentColor"/></svg></button>
+      </form>
     </section>
   </main>
 </body>

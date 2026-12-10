@@ -323,6 +323,84 @@ main { flex: 1; display: flex; min-height: 0; }
 .send-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chat-pane .error { margin: 0 14px 8px; }
 
+/* 펜 그림판 A (K 7637): 대화칸 ✏️ 단추 · 화면 가득 그림판 · 대화 기록 그림 미리보기 */
+.pad-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.pad-btn:hover { border-color: var(--accent); }
+.pad-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pad {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg, var(--card));
+  padding-top: env(safe-area-inset-top);
+}
+body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 스크롤 잠금 — 닫으면 풀림 */
+.pad-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.pad-tool {
+  font: inherit;
+  font-size: 0.85rem;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+.pad-tool[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.pad-tool:disabled { opacity: 0.4; cursor: default; }
+.pad-close { margin-left: auto; }
+.dot { display: inline-block; width: 18px; height: 18px; border-radius: 50%; vertical-align: middle; }
+.dot-k { background: #1d1d1f; }
+.dot-r { background: #d0312d; }
+.dot-b { background: #1f5fbf; }
+.pad-canvas {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: block;
+  background: #cfccc4;          /* 종이 바깥(회색) — 흰 종이는 app.js 가 그림 (v3: 화면이 바뀌면 종이를 맞춰 보여 줌) */
+  touch-action: none;           /* 그리는 동안 손가락 스크롤·확대 막기 — 캔버스에만 */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+.pad .error { margin: 6px 14px 0; }
+.msg-img {
+  display: block;
+  margin: 4px 0 0 auto;
+  max-width: 160px;
+  max-height: 120px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  cursor: zoom-in;
+}
+.msg-img.big { max-width: 100%; max-height: none; cursor: zoom-out; }
+.msg-img:not([src]) { min-width: 80px; min-height: 40px; }   /* 불러오는 동안·못 불러오면 빈 칸 + alt 글 */
+.msg-img.img-miss { font-size: 0.75rem; color: var(--muted); cursor: default; }
+
 /* 손가락 화면(폰·태블릿) — PC는 그대로 (K 6721·6724) */
 @media (pointer: coarse) {
   /* 머리줄 한 줄: 방 안에선 위 막대를 숨기고 상태 표시는 칠판 머리로 (app.js placeStatus) */
