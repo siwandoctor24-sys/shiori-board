@@ -145,15 +145,15 @@ main { flex: 1; display: flex; min-height: 0; }
   flex: 1 1 8rem;              /* 폰(360px)에서도 이름 + 버튼 3개가 한 줄 */
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 2px 12px;
-  padding: 10px 0;
+  flex-direction: column;       /* 제목 한 줄 통째로, 시각은 그 아래 작게 (K 7383) */
+  align-items: flex-start;
+  gap: 1px;
+  padding: 8px 0;
   color: var(--ink);
   text-decoration: none;
 }
-.board-title { overflow-wrap: anywhere; }
+.board-title { overflow-wrap: anywhere; line-height: 1.35; }
+.board-link .board-times { font-size: 0.72rem; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .board-link:hover .board-title { color: var(--accent); }
 .board-actions { display: flex; gap: 2px; flex: none; margin-left: auto; }
 .icon-btn {

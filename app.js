@@ -104,6 +104,15 @@ function fmtTime(ts) {
   });
 }
 
+// 목록용 짧은 시각 (K 7383): 연도 포함·칸 적게 — 26.12.10 12:53 (24시간)
+function shortTime(ts, withClock = true) {
+  if (typeof ts !== "number" || !ts) return "";
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, "0");
+  const day = `${p(d.getFullYear() % 100)}.${p(d.getMonth() + 1)}.${p(d.getDate())}`;
+  return withClock ? `${day} ${p(d.getHours())}:${p(d.getMinutes())}` : day;
+}
+
 // ---- 로그인 ----
 // 팝업 차단을 피하려고 클릭 처리 안에서 다른 await 없이 바로 부른다.
 $("login").addEventListener("click", () => {
@@ -406,7 +415,7 @@ function liveRow(it, gen) {
   t.textContent = (it.pinned ? "📌 " : "") + it.name;   // 글자로만
   const d = document.createElement("span");
   d.className = "muted small board-times";
-  d.textContent = fmtTime(it.ts);
+  d.textContent = shortTime(it.ts);
   a.append(t, d);
   li.append(a);
   fillTimes(it, d, gen);
@@ -465,7 +474,7 @@ function trashRow(it) {
   t.textContent = it.name;
   const d = document.createElement("span");
   d.className = "muted small";
-  d.textContent = "버린 " + fmtTime(it.trashed);
+  d.textContent = "버림 " + shortTime(it.trashed);
   head.append(t, d);
   li.append(head);
   const editing = listEdit && listEdit.key === it.key && listEdit.mode === "purge" ? listEdit : null;
@@ -550,8 +559,8 @@ function fillTimes(it, d, gen) {
   c.p.then(({ created, updated }) => {
     if (gen !== listGen) return;           // 목록이 새로 그려졌으면 버림
     const parts = [];
-    if (created) parts.push("만든 " + fmtTime(created));
-    if (updated) parts.push("최근 " + fmtTime(updated));
+    if (created) parts.push("생성 " + shortTime(created, false));
+    if (updated) parts.push("수정 " + shortTime(updated));
     if (parts.length) d.textContent = parts.join(" · ");
   });
 }
