@@ -189,7 +189,10 @@ main { flex: 1; display: flex; min-height: 0; }
 .purge-row p { margin: 6px 0; }
 .purge-row .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .purge-row .edit-input { flex: 1 1 10rem; width: auto; }
-.new-board .row { display: flex; gap: 8px; margin-top: 6px; }
+.new-board .row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+/* 새 칠판 만들기 (K 7381): 칸은 한 줄 높이, 버튼은 칸과 같은 높이·모양으로 줄바꿈 없이 */
+.new-board input[type="text"] { flex: 1 1 auto; min-width: 0; height: 44px; }
+.new-board .btn { flex: none; height: 44px; padding: 0 20px; border-radius: 10px; white-space: nowrap; font-weight: 500; }
 
 /* 방: 폰(세로) = 위 칠판 / 아래 대화칸 */
 .room { display: grid; grid-template-rows: minmax(0, 1fr) 12px minmax(0, var(--chat-size, 1fr)); min-height: 0; }
