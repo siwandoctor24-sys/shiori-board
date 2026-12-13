@@ -748,8 +748,9 @@ function openRoom(board) {
     const v = snap.val() || {};
     // 읽기 전용 칠판: 내용에 <meta name="wb-readonly"> 가 있으면 대화칸을 숨김 (K 6819)
     $("room-view").classList.toggle("read-only", typeof v.html === "string" && v.html.includes('<meta name="wb-readonly">'));
-    // 보고서 칠판: 내용에 <meta name="wb-report"> 가 있으면 대화칸을 버튼 하나에 숨김 (K 9613). 보고서 여부가 바뀔 때만 닫힘으로 되돌림
-    const isReport = typeof v.html === "string" && v.html.includes('<meta name="wb-report">');
+    // 대화칸 숨김: 모든 칠판 기본 = 평소엔 💬 버튼만 (K 9613 보고서 → K 9682 전부).
+    // 예외: 원장님이 '늘 열어 둬'라고 한 칠판은 내용에 <meta name="wb-chat-open"> (읽기 전용은 대화칸 자체가 없음)
+    const isReport = !(typeof v.html === "string" && v.html.includes('<meta name="wb-chat-open">'));
     if (isReport !== $("room-view").classList.contains("report")) {
       $("room-view").classList.toggle("report", isReport);
       $("room-view").classList.toggle("chat-open", isReport && wasOpen(board));

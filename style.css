@@ -440,7 +440,7 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
 .room.read-only .splitter, .room.read-only .chat-pane { display: none !important; }
 .room.read-only, .room.read-only.chat-min { grid-template-rows: minmax(0, 1fr) !important; grid-template-columns: minmax(0, 1fr) !important; }
 
-/* 보고서 칠판 (내용에 <meta name="wb-report">, K 9613): 평소엔 대화칸·경계선 숨기고 작은 버튼만, 누르면(chat-open) 원래 대화칸 */
+/* 대화칸 숨김 (모든 칠판 기본, 예외 <meta name="wb-chat-open">, K 9613·9682): 평소엔 대화칸·경계선 숨기고 작은 버튼만, 누르면(chat-open) 원래 대화칸 */
 .room.report:not(.chat-open) .splitter, .room.report:not(.chat-open) .chat-pane { display: none !important; }
 .room.report:not(.chat-open) { grid-template-rows: minmax(0, 1fr) !important; grid-template-columns: minmax(0, 1fr) !important; }
 .chat-toggle {
