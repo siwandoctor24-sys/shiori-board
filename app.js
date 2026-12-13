@@ -681,6 +681,28 @@ $("new-board").addEventListener("submit", (e) => {
 // ---- 칠판 방 ----
 let currentBoard = null;
 
+// 보고서 칠판 대화칸 열기·닫기 버튼 (K 9613): 평소엔 작은 '💬 시오리' 버튼만, 누르면 대화칸이 열리고 '✕ 닫기'로 바뀜
+function setChatToggle() {
+  const room = $("room-view"), btn = $("chat-toggle");
+  const report = room.classList.contains("report");
+  const open = room.classList.contains("chat-open");
+  btn.hidden = !report;
+  btn.textContent = open ? "✕ 닫기" : "💬 시오리";
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  btn.title = open ? "대화칸 닫기" : "시오리에게 말하기 (대화칸 열기)";
+}
+$("chat-toggle").addEventListener("click", () => {
+  const room = $("room-view");
+  const open = !room.classList.contains("chat-open");
+  room.classList.toggle("chat-open", open);
+  setChatToggle();
+  if (open) {
+    const log = $("chat-log");
+    log.scrollTop = log.scrollHeight;
+    $("chat-input").focus();
+  }
+});
+
 function openRoom(board) {
   currentBoard = board;
   imgCache.clear();
@@ -688,7 +710,8 @@ function openRoom(board) {
   $("room-title").textContent = board;
   $("board-ts").textContent = "";
   $("chat-error").hidden = true;
-  $("room-view").classList.remove("read-only");
+  $("room-view").classList.remove("read-only", "report", "chat-open");
+  setChatToggle();
   setBoardHtml(null);
 
   // 방 제목 = 원장님이 붙인 이름(k_boards) > 시오리 목록 제목 > 속 이름 (목록과 같은 차례, K 7347)
@@ -713,6 +736,13 @@ function openRoom(board) {
     const v = snap.val() || {};
     // 읽기 전용 칠판: 내용에 <meta name="wb-readonly"> 가 있으면 대화칸을 숨김 (K 6819)
     $("room-view").classList.toggle("read-only", typeof v.html === "string" && v.html.includes('<meta name="wb-readonly">'));
+    // 보고서 칠판: 내용에 <meta name="wb-report"> 가 있으면 대화칸을 버튼 하나에 숨김 (K 9613). 보고서 여부가 바뀔 때만 닫힘으로 되돌림
+    const isReport = typeof v.html === "string" && v.html.includes('<meta name="wb-report">');
+    if (isReport !== $("room-view").classList.contains("report")) {
+      $("room-view").classList.toggle("report", isReport);
+      $("room-view").classList.remove("chat-open");
+    }
+    setChatToggle();
     setBoardHtml(typeof v.html === "string" ? v.html : null);
     $("board-ts").textContent = typeof v.ts === "number" ? fmtTime(v.ts) + " 고침" : "";
   }, onReadError));

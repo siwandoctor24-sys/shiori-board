@@ -438,3 +438,25 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
 /* 읽기 전용 칠판 (내용에 <meta name="wb-readonly">, K 6819): 대화칸·경계선 숨기고 칠판만 */
 .room.read-only .splitter, .room.read-only .chat-pane { display: none !important; }
 .room.read-only, .room.read-only.chat-min { grid-template-rows: minmax(0, 1fr) !important; grid-template-columns: minmax(0, 1fr) !important; }
+
+/* 보고서 칠판 (내용에 <meta name="wb-report">, K 9613): 평소엔 대화칸·경계선 숨기고 작은 버튼만, 누르면(chat-open) 원래 대화칸 */
+.room.report:not(.chat-open) .splitter, .room.report:not(.chat-open) .chat-pane { display: none !important; }
+.room.report:not(.chat-open) { grid-template-rows: minmax(0, 1fr) !important; grid-template-columns: minmax(0, 1fr) !important; }
+.chat-toggle {
+  position: fixed;
+  right: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--accent);
+  font: 500 0.85rem var(--font);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  opacity: 0.9;
+  cursor: pointer;
+}
+.chat-toggle:hover, .chat-toggle:focus-visible { opacity: 1; }
+/* 열렸을 땐 보내기 단추를 가리지 않게 위로 */
+.room.chat-open .chat-toggle { bottom: auto; top: calc(10px + env(safe-area-inset-top, 0px)); }
