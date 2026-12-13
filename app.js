@@ -1100,6 +1100,11 @@ $("chat-input").addEventListener("keydown", (e) => {
   }
 });
 
+// 보내기 단추를 눌러도 입력칸 초점을 뺏지 않음 → 폰 자판이 내려갔다 다시 올라오지 않게 (K 칠판 08:43)
+for (const ev of ["pointerdown", "mousedown"]) {
+  $("chat-send").addEventListener(ev, (e) => { if (document.activeElement === $("chat-input")) e.preventDefault(); });
+}
+
 $("chat-form").addEventListener("submit", (e) => {
   e.preventDefault();
   if (!currentUser || !currentBoard || $("chat-send").disabled) return;   // 보내는 중 Enter 두 번 막기 (requestSubmit 은 꺼진 단추로도 보냄)
