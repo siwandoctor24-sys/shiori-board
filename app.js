@@ -681,27 +681,30 @@ $("new-board").addEventListener("submit", (e) => {
 // ---- 칠판 방 ----
 let currentBoard = null;
 
-// 보고서 칠판 대화칸 열기·닫기 버튼 (K 9613): 평소엔 작은 '💬 시오리' 버튼만, 누르면 대화칸이 열리고 '✕ 닫기'로 바뀜
+// 보고서 칠판 대화칸 열기·닫기 (K 9613·9642): 평소엔 작은 '💬 시오리' 버튼만, 누르면 대화칸이 열리고
+// 닫기는 대화칸 머리줄 오른쪽 위 '✕ 닫기' (열려 있는 동안 떠 있는 버튼은 숨김)
 function setChatToggle() {
   const room = $("room-view"), btn = $("chat-toggle");
   const report = room.classList.contains("report");
   const open = room.classList.contains("chat-open");
-  btn.hidden = !report;
-  btn.textContent = open ? "✕ 닫기" : "💬 시오리";
+  btn.hidden = !report || open;
   btn.setAttribute("aria-expanded", open ? "true" : "false");
-  btn.title = open ? "대화칸 닫기" : "시오리에게 말하기 (대화칸 열기)";
+  btn.title = "시오리에게 말하기 (대화칸 열기)";
 }
-$("chat-toggle").addEventListener("click", () => {
+function setChatOpen(open) {
   const room = $("room-view");
-  const open = !room.classList.contains("chat-open");
   room.classList.toggle("chat-open", open);
   setChatToggle();
   if (open) {
     const log = $("chat-log");
     log.scrollTop = log.scrollHeight;
     $("chat-input").focus();
+  } else {
+    $("chat-toggle").focus();
   }
-});
+}
+$("chat-toggle").addEventListener("click", () => setChatOpen(true));
+$("chat-close").addEventListener("click", () => setChatOpen(false));
 
 function openRoom(board) {
   currentBoard = board;

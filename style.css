@@ -458,5 +458,26 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
   cursor: pointer;
 }
 .chat-toggle:hover, .chat-toggle:focus-visible { opacity: 1; }
-/* 열렸을 땐 보내기 단추를 가리지 않게 위로 */
-.room.chat-open .chat-toggle { bottom: auto; top: calc(10px + env(safe-area-inset-top, 0px)); }
+/* 대화칸 머리줄 (보고서 칠판에서 열렸을 때만): 왼쪽 '💬 시오리', 오른쪽 위 '✕ 닫기' (K 9642) */
+.chat-head { display: none; }
+.room.report.chat-open .chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+.chat-head-title { font-size: 0.85rem; color: var(--muted); }
+.chat-close {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 0.85rem var(--font);
+  cursor: pointer;
+}
+.chat-close:hover, .chat-close:focus-visible { border-color: var(--accent); color: var(--accent); }
+@media (pointer: coarse) { .chat-close { min-height: 36px; padding: 6px 14px; } }
