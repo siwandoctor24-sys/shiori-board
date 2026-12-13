@@ -691,9 +691,18 @@ function setChatToggle() {
   btn.setAttribute("aria-expanded", open ? "true" : "false");
   btn.title = "시오리에게 말하기 (대화칸 열기)";
 }
+// 열림 상태는 방마다 이 탭에 기억 (K 9651: 보낸 뒤 대화칸이 숨는 일 — 방을 다시 그려도 열린 채로)
+const OPEN_KEY = (b) => "wb-chat-open:" + b;
+function wasOpen(b) { try { return sessionStorage.getItem(OPEN_KEY(b)) === "1"; } catch (_) { return false; } }
 function setChatOpen(open) {
   const room = $("room-view");
   room.classList.toggle("chat-open", open);
+  try { if (currentBoard) open ? sessionStorage.setItem(OPEN_KEY(currentBoard), "1") : sessionStorage.removeItem(OPEN_KEY(currentBoard)); } catch (_) { /* 무시 */ }
+  // 폰 '대화 기록 접기'(chat-min)가 켜져 있으면 열어도 입력줄만 보여 글이 사라진 듯 보임 → 열 때는 펴기
+  if (open && room.classList.contains("chat-min")) {
+    room.classList.remove("chat-min");
+    try { localStorage.removeItem("wb-chat-min"); } catch (_) { /* 무시 */ }
+  }
   setChatToggle();
   if (open) {
     const log = $("chat-log");
@@ -743,7 +752,7 @@ function openRoom(board) {
     const isReport = typeof v.html === "string" && v.html.includes('<meta name="wb-report">');
     if (isReport !== $("room-view").classList.contains("report")) {
       $("room-view").classList.toggle("report", isReport);
-      $("room-view").classList.remove("chat-open");
+      $("room-view").classList.toggle("chat-open", isReport && wasOpen(board));
     }
     setChatToggle();
     setBoardHtml(typeof v.html === "string" ? v.html : null);
@@ -1107,7 +1116,12 @@ $("chat-form").addEventListener("submit", (e) => {
   const btn = $("chat-send");
   btn.disabled = true;
   sendMsg(currentBoard, text, null)
-    .then(() => { input.value = ""; lastFill = null; $("fill-note").hidden = true; growInput(); const log = $("chat-log"); log.scrollTop = log.scrollHeight; })
+    .then(() => {
+      input.value = ""; lastFill = null; $("fill-note").hidden = true; growInput();
+      const log = $("chat-log"); log.scrollTop = log.scrollHeight;
+      // 폰: 보낸 뒤 화면이 위로 튀어 입력칸이 자판 뒤로 숨는 일 막기 (K 9655 사진)
+      input.scrollIntoView({ block: "nearest" });
+    })
     .catch((e2) => {
       err.textContent = isDenied(e2) ? "이 계정으로는 보낼 수 없어요." : "보내지 못했어요. 다시 눌러 주세요.";
       err.hidden = false;
