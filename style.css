@@ -534,15 +534,44 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
 .scope-tag { font-size: 0.65rem; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 4px; margin: 0 2px; }
 .scope-tag.board { color: var(--accent); border-color: var(--accent); }
 .card-cell .pm { min-width: 32px; min-height: 32px; padding: 0 6px; border-radius: 999px; }
-.card-stop { margin-left: auto; }
-.card-toggle { font: inherit; font-size: 0.8rem; color: var(--muted); background: none; border: 0; padding: 6px 4px 0; cursor: pointer; }
 .card-help { margin: 6px 4px 0; color: var(--ink); background: var(--k-bubble); border-radius: 8px; padding: 6px 8px; }
 
-.ops-box { border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 10px; margin-bottom: 10px; }
-.ops-box summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: 6px; }
+/* 고침4 (K 12292): 📜 게시판 성격 500자 — 여러 줄 칸 */
+.new-board .topic-input { flex: 1 1 auto; min-width: 0; min-height: 44px; resize: vertical; font: inherit; }
+.forum-edit .topic-input { flex: 1 1 100%; resize: vertical; font: inherit; }
+/* 고침4 (K 12285): 게시판 설정 한 칸 = 제목·한 줄 요약·[펼치기 ▼] 한 줄 → 펼치면 ① 한도 ② 운영 */
+.settings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.settings-title { font-weight: 600; white-space: nowrap; }
+.settings-summary { flex: 1 1 auto; }
+.settings-summary .card-cell { font-size: 0.8rem; }
+.settings-toggle { margin-left: auto; white-space: nowrap; }
+.settings-body { margin-top: 8px; padding-top: 4px; border-top: 1px dashed var(--line); }
+.settings-sec { font-size: 0.85rem; margin: 8px 0 4px; }
+.settings-body .card-more { margin-top: 6px; padding-top: 0; border-top: 0; }
 .ops-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.ops-box .row { display: flex; gap: 6px; margin: 6px 0; }
-.ops-box .row input { flex: 1 1 auto; min-width: 0; }
+.settings-box .row { display: flex; gap: 6px; margin: 6px 0; }
+.settings-box .row input { flex: 1 1 auto; min-width: 0; }
+/* 고침4 (K 12311): 목록 화면 '🌐 전체 게시판 설정' · 게시판 안 '전체 설정은 목록에서' 줄 */
+.global-box { margin: 8px 0 12px; }
+.to-global { margin: 2px 0 6px; }
+.to-global a { color: var(--accent); }
+/* 고침4 (K 12304): 숫자 정하기 팝업 · '보내는 중' 표 */
+.card-cell.adjustable .cell-label { cursor: pointer; }
+.num-pop { margin: 6px 0; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 10px; background: var(--paper);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); }
+.num-pop-title { font-weight: 600; margin: 0 0 4px; }
+.num-pop-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.num-pop .num-input { width: 7em; min-height: 40px; font: inherit; font-size: 1.05rem; text-align: center; font-variant-numeric: tabular-nums; }
+.num-pop .pm { min-width: 40px; min-height: 40px; border-radius: 999px; }
+.pending-tag { font-size: 0.7rem; color: var(--accent); padding: 0 4px; }
+/* 고침4 (K 12275): 본글 머리줄 진행 표·버튼 하나·글 번호 */
+.thread-badge { font: inherit; font-size: 0.75rem; line-height: 1.5; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--paper); color: var(--ink); cursor: help; }
+.thread-badge.th-run { border-color: var(--accent); color: var(--accent); }
+.thread-badge.th-done, .thread-badge.th-wait { color: var(--muted); }
+.thread-act { min-height: 28px; padding: 0 8px; font-size: 0.75rem; }
+.post-no { font: inherit; font-size: 0.7rem; color: var(--muted); background: none; border: 0; padding: 0 2px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.post-no:hover, .post-no:focus-visible { color: var(--accent); }
 
 .new-post { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .new-post textarea { flex: 1 1 100%; resize: vertical; }

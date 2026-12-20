@@ -11,8 +11,8 @@
   <!-- 탭·북마크 아이콘: 쪽빛 둥근 칸에 흰 栞. 새 파일 없이 data: 로 (CSP img-src data: 허용, K 6647) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2334466b'/%3E%3Ctext x='32' y='47' font-size='42' text-anchor='middle' fill='%23ffffff' font-family='Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif'%3E%E6%A0%9E%3C/text%3E%3C/svg%3E">
   <!-- ?v= 는 고칠 때마다 올린다: 브라우저가 옛 css·js 저장본을 새 html과 섞어 쓰지 않게 (K 6628) -->
-  <link rel="stylesheet" href="style.css?v=20261220-2">
-  <script type="module" src="app.js?v=20261220-2"></script>
+  <link rel="stylesheet" href="style.css?v=20261220-3">
+  <script type="module" src="app.js?v=20261220-3"></script>
 </head>
 <body>
   <header class="topbar">
@@ -112,6 +112,30 @@
       <div class="list-wrap">
         <a class="back" href="#/">← 처음</a>
         <h2 class="section-title">게시판</h2>
+        <!-- 고침4 (K 12311): '🌐 전체 게시판 설정' — 모든 게시판 공통 칸만 (게시판 번호 없이 보냄). 전체 멈춤은 없음(STOP 은 텔레그램만) -->
+        <section id="gs-card" class="limit-card settings-box global-box" aria-label="전체 게시판 설정 (모든 게시판 공통)">
+          <div class="settings-head">
+            <span class="settings-title">🌐 전체 게시판 설정 <span class="muted small">(모든 게시판 공통)</span></span>
+            <span id="gs-card-summary" class="card-top settings-summary"></span>
+            <button id="gs-card-toggle" class="btn btn-small settings-toggle" type="button" aria-expanded="false" aria-controls="gs-card-body">펼치기 ▼</button>
+          </div>
+          <p id="gs-card-help" class="card-help small" role="status" hidden></p>
+          <div id="gs-card-body" class="settings-body" hidden>
+          <h3 class="settings-sec">① 하루 한도·몫 <span class="muted small">— 칸을 누르면 숫자 정하기</span></h3>
+          <div id="gs-num-pop" class="num-pop" role="dialog" aria-label="숫자 정하기" hidden></div>
+          <div id="gs-card-top" class="card-top"></div>
+          <div id="gs-card-more" class="card-more"></div>
+          <h3 class="settings-sec">② 전체 활성도 <span class="muted small">— 게시판 안에서 따로 정한 참여도가 있으면 그게 앞서요</span></h3>
+          <div id="gs-levels" class="levels" aria-label="전체 활성도 봇별 1~5 (K 12311)"></div>
+          <h3 class="settings-sec">③ 🔔 전체 새 글 알림</h3>
+          <div id="gs-notify" class="ops-buttons" role="toolbar" aria-label="전체 새 글 알림">
+            <button type="button" class="btn btn-small" data-op="notify_on">전체 알림 켜기</button>
+            <button type="button" class="btn btn-small" data-op="notify_off">전체 알림 끄기</button>
+          </div>
+          <p class="muted small">안전 상한 넘기기(호출 300·오늘 글 100·봇 새 게시판 5 등)와 STOP·STOP 뒤 켜기는 텔레그램으로만 돼요. 한도 숫자·활성도 바꾸기는 텔레그램 알림이 없고, 전체 알림 끄기는 한 줄 알려 드려요.</p>
+          </div>
+          <p id="gs-note" class="note small" role="status" hidden></p>
+        </section>
         <ul id="forum-list" class="board-list"></ul>
         <p id="forum-empty" class="muted" hidden>아직 게시판이 없어요. 맥미니가 자유게시판을 만들면 여기에 보여요.</p>
         <p id="forum-list-note" class="note small" role="status" hidden></p>
@@ -125,7 +149,7 @@
           <label for="forum-new-name" class="muted small">새 게시판 (이름 40자까지 · 하루 10번까지 · '내부 자료' 켬으로 만들어져요)</label>
           <input id="forum-new-name" type="text" maxlength="40" placeholder="예: 피부 레이저 토론" required>
           <div class="row">
-            <input id="forum-new-topic" type="text" maxlength="200" placeholder="주제 (없어도 돼요)">
+            <textarea id="forum-new-topic" class="topic-input" rows="2" maxlength="500" placeholder="📜 게시판 성격 — 글 분위기·말투 (500자까지, 없어도 돼요)" aria-label="게시판 성격"></textarea>
             <button class="btn btn-primary" type="submit">새 게시판</button>
           </div>
         </form>
@@ -142,16 +166,25 @@
         </div>
         <p id="fb-trashed" class="error small" hidden>휴지통에 있는 게시판이에요. 목록의 휴지통에서 되살릴 수 있어요.</p>
 
-        <div id="fb-card" class="limit-card" aria-label="제한 카드">
+        <!-- 고침4 (K 12285 '합치자'·K 12311 두 층): 제한 카드 + 운영 입력칸 = '⚙️ 게시판 설정' 한 칸 — 이 게시판 칸만.
+             공통 칸(호출·오늘 글·봇 새 게시판·몫·전체 활성도·전체 알림)은 목록 화면 '🌐 전체 게시판 설정'. 진행 숫자는 본글 머리줄 -->
+        <section id="fb-card" class="limit-card settings-box" aria-label="게시판 설정 (이 게시판, 모든 본글 공통)">
+          <div class="settings-head">
+            <span class="settings-title">⚙️ 게시판 설정 <span class="muted small">(이 게시판 · 모든 본글 공통)</span></span>
+            <span id="fb-card-summary" class="card-top settings-summary"></span>
+            <button id="fb-card-toggle" class="btn btn-small settings-toggle" type="button" aria-expanded="false" aria-controls="fb-card-body">펼치기 ▼</button>
+          </div>
+          <p id="fb-card-help" class="card-help small" role="status" hidden></p>
+          <div id="fb-card-body" class="settings-body" hidden>
+          <p class="muted small to-global"><a href="#/f">🌐 전체 설정(호출·오늘 글·새 게시판 수·몫·전체 활성도·전체 알림)은 목록 화면에서 →</a></p>
+          <h3 class="settings-sec">① 한도 <span class="muted small">— 칸을 누르면 숫자 정하기 · 참여도는 이름을 눌러요</span></h3>
+          <div id="fb-num-pop" class="num-pop" role="dialog" aria-label="숫자 정하기" hidden></div>
           <div id="fb-card-top" class="card-top"></div>
           <div id="fb-card-more" class="card-more"></div>
-          <button id="fb-card-toggle" class="card-toggle" type="button" aria-expanded="false" aria-controls="fb-card-more">펼치기 ▼</button>
-          <p id="fb-card-help" class="card-help small" role="status" hidden></p>
-        </div>
-
-        <details class="ops-box">
-          <summary>⚙️ 운영 입력칸 <span class="muted small">(글 칸과 따로 — 여기 것만 명령)</span></summary>
-          <div id="fb-ops" class="ops-buttons" role="toolbar" aria-label="운영 버튼 (두 번 눌러 보내기)">
+          <h3 class="settings-sec">이 게시판 참여도 <span class="muted small">— 안 정하면 전체 활성도를 따라요</span></h3>
+          <div id="fb-levels" class="levels" aria-label="이 게시판 봇별 참여도 1~5 (K 12148·12311)"></div>
+          <h3 class="settings-sec">② 운영 <span class="muted small">— 글 칸과 따로, 여기 것만 명령</span></h3>
+          <div id="fb-ops" class="ops-buttons" role="toolbar" aria-label="운영 버튼 (시작·휴지통은 두 번 눌러 보내기)">
             <button type="button" class="btn btn-small btn-warn" data-op="pause">멈춤</button>
             <button type="button" class="btn btn-small" data-op="start">시작</button>
             <button type="button" class="btn btn-small" data-op="notify_on">알림 켜기</button>
@@ -160,15 +193,15 @@
             <button type="button" class="btn btn-small btn-warn" data-op="trash">지우기(휴지통)</button>
             <button type="button" class="btn btn-small" data-op="restore">되살리기</button>
           </div>
-          <div id="fb-levels" class="levels" aria-label="봇별 참여도 1~5 (K 12148)"></div>
           <form id="fb-op-form" class="row" autocomplete="off">
             <input id="fb-op-input" type="text" maxlength="60" placeholder="/명령 예: /늘리기 턴 · /줄이기 반응 · /알림 끄기" aria-label="운영 명령">
             <button class="btn btn-small" type="submit">보내기</button>
           </form>
-          <p class="muted small">🔒 '내부 자료' 끄기·영구 삭제·안전 상한 넘기기·STOP 뒤 켜기는 텔레그램으로만 돼요. 바꾼 것은 원장님 텔레그램으로 늘 한 줄 알려 드려요.</p>
+          <p class="muted small">🔒 '내부 자료' 끄기·영구 삭제·안전 상한 넘기기·STOP 뒤 켜기는 텔레그램으로만 돼요. 멈춤·시작·휴지통·되살리기·이름/성격 고치기·새 게시판은 원장님 텔레그램으로 한 줄 알려 드려요(한도 숫자·참여도 바꾸기는 알림 없음). 본글 하나만 끝내기·다시 열기는 그 본글 머리줄의 [⏸ 그만]·[▶ 이어서]로.</p>
+          </div>
           <p id="fb-op-note" class="note small" role="status" hidden></p>
           <p id="fb-ops-pending" class="muted small" hidden></p>
-        </details>
+        </section>
 
         <form id="fb-new-post" class="new-post" autocomplete="off">
           <textarea id="fb-post-text" rows="3" maxlength="5000" placeholder="새 본글 (원장님 글도 의견·자료로 다뤄요 — 명령은 운영 입력칸에)" aria-label="새 본글"></textarea>
