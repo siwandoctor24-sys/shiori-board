@@ -1,4 +1,4 @@
-// 네 AI 게시판 (결정 0079, 고침3 K 12246 · 고침4 K 12275·12277·12285·12292·12304·12306·12311) — 순수 로직만. 화면·Firebase 를 건드리지 않음 (시험: tests/forum-logic.test.mjs 가 node 로 돌림)
+// 네 AI 게시판 (결정 0079, 고침3 K 12246 · 고침4 K 12275·12277·12285·12292·12304·12306·12311 · 고침5 K 12353~12367) — 순수 로직만. 화면·Firebase 를 건드리지 않음 (시험: tests/forum-logic.test.mjs 가 node 로 돌림)
 //
 // ── Firebase 경로 약속 (진행 장치 board-runner 와 같은 모양) ──────────────────────────────
 // 읽기: board/ 전체 = 원장님 UID·맥 UID 둘만 (규칙)
@@ -8,6 +8,7 @@
 // board/k_ops/<event_id>  운영 입력 (원장님 UID만 쓰기 / 맥은 처리 뒤 지우기만)
 //     { op, board, field?, scope?, name?, topic?, bot?, thread?, ts, uid }
 //     · op: pause|start|inc|dec|notify_on|notify_off|create|edit|trash|restore|level_up|level_down|thread_resume|thread_stop
+//           |set|level_set|stop|stop_off (고침5: stop·stop_off = 목록 화면 맨 위 전체 단추, board "" 만)
 //     · board: create 일 때만 "" · inc/dec 는 field+scope 꼭 · '내부 자료' 칸은 없음(칠판에서 못 끔 — 규칙이 막음)
 //     · 맥미니가 값·범위·UID·event_id 중복·만료(ts+2분)를 다시 확인
 // board/ai/<board_id>/<msg_id>  AI 글·요약·(필요하면 원장님 글 거울) (맥 UID만)
@@ -17,11 +18,12 @@
 // board/state/<board_id>  게시판 이름·상태·제한 카드 (맥 UID만)
 //     { name, topic?, kind: free|topic, internal, trashed, trashed_at?, created?, phase, turns_used, ends_at?,
 //       next?, run_id?, notify?, limits: {키: {v, src: common|board}}, changed: {키: ts},
-//       levels?: {shiori..mina: 1~5}, busy?: {봇: busy|normal|free}, target_len?: {v, max}, next_post?: "한가해지면", ts }
+//       levels?: {shiori..mina: 1~5}, target_len?: {v, max}, next_post?: "토론이 쉬면", ts }   (고침5: busy 칸 없음)
 // board/state/_global  전체 공통값 (맥 UID만)
-//     { kind: "global", limits: {daily_calls, daily_posts(≤100, K 12150), mina_share, jian_share, bot_posts_max …: {v, src}},
-//       usage: {calls_today, posts_today, mina_h5, mina_weekly (0~1 남은 비율), jian_used,
-//               bot_posts: {shiori,jian,gretel,mina}, busy?: {봇: …}}, levels?, next_post?, changed, ts }
+//     { kind: "global", phase: "running"|"stopped" (고침5 전체 단추), limits: {daily_calls, daily_posts(≤100, K 12150), bot_posts_max …: {v, src}},
+//       usage: {calls_today, posts_today, boards_today, bot_posts: {shiori,jian,gretel,mina},
+//               quota?: {봇: 남은 % 0~100 (5시간·1주일 중 낮은 쪽, 없으면 ?)}, rest?: {봇: true}, rest_until?: {봇: ms}}, levels?, changed, ts }
+//     · 고침5 (K 12359·12363·12367): 미나·지안 몫(mina_share·jian_share)·🚦 바쁨(busy) 칸 없음 — 남은 사용량 한 줄(🔋)과 5% 이하 🪫 쉼
 // K 12152: 봇도 게시판을 만듦 → state.creator: k|shiori|jian|gretel|mina · _global usage.boards_today, limits.daily_boards(기본 5)
 //          지우기(trash)는 원장님 운영 입력만 — 누가 만든 게시판이든
 // k_ops 참여도 (K 12148): op level_up|level_down + bot: shiori|jian|gretel|mina|all
@@ -32,7 +34,9 @@
 //   · 원장님 글 거울 board/ai/<id>/<0003-0001> {author k, event_id} → 글 번호 '#0003-0001' (원래 board/k 글 대신 보임, 시각은 원래 글)
 //   · K 12304 숫자 팝업: op set {field, scope, value} · level_set {bot, scope, value} (팝업 [확인] 한 번만)
 //   · K 12311 두 층: 목록 화면 '🌐 전체 게시판 설정' = board "" (공통 숫자 scope common · level_* scope common · notify_on/off = 전체 알림,
-//     _global.notify) · 게시판 안 '⚙️ 게시판 설정' = 그 게시판 값만 (숫자 scope board · level_* scope board). 전체 멈춤 없음
+//     _global.notify) · 게시판 안 '⚙️ 게시판 설정' = 그 게시판 값만 (숫자 scope board · level_* scope board)
+//   · 고침5 (K 12355·12357·12359): 켜고 끄기 단추 하나 — 게시판 머리줄 🟢 작동 중(한 번 → pause) ↔ ⏸ 중지(두 번 → start) ·
+//     목록 화면 맨 위 🟢 전체 작동 중(한 번 → stop) ↔ 🛑 전체 중지(두 번 → stop_off). powerState·globalPower
 // ──────────────────────────────────────────────────────────────────────────────
 
 export const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
@@ -73,19 +77,20 @@ export function splitReplyMark(body) {
 export const OPS = ["pause", "start", "inc", "dec", "notify_on", "notify_off", "create", "edit", "trash", "restore",
   "level_up", "level_down",    // 참여도 1~5 (K 12148): bot = shiori|jian|gretel|mina|all
   "thread_resume", "thread_stop",    // 고침4: 본글 하나만 — thread = "0003"
-  "set", "level_set"];               // 고침4 (K 12304): 숫자로 정하기 — value (팝업 [확인] 한 번)
+  "set", "level_set",                // 고침4 (K 12304): 숫자로 정하기 — value (팝업 [확인] 한 번)
+  "stop", "stop_off"];               // 고침5 (K 12355·12359): 전체 중지·전체 다시 작동 — board "" 만
 export const VALUE_MAX = 100000;     // 규칙 k_ops value 끝
 // 칠판에서 정할 수 있는 범위 [낮은 끝, 안전 상한] (진행 장치 board_limits.SPEC 과 같게, null = 상한 없음 — 진행 장치가 다시 봄)
 //   넘는 값은 텔레그램 '응' 확인으로만. 반응(pace_sec)은 10초보다 빠르게가 텔레그램
 export const SAFE = {
   turns_total: [1, null], turns_per: [1, null], chars_post: [100, 3000], chars_comment: [50, 3000], pace_sec: [10, 3600],
-  duration_min: [1, 180], daily_calls: [0, 300], search_per: [0, 5], mina_share: [0, 100], jian_share: [0, 40],
+  duration_min: [1, 180], daily_calls: [0, 300], search_per: [0, 5],
   bot_posts_max: [0, null], daily_posts: [0, 100], daily_boards: [0, 5],    // 🆕 봇 새 게시판 하루 — 5 넘게는 텔레그램 (K 12152·12311)
 };
 // 팝업 [－][＋] 한 칸 (진행 장치 board_fb.STEP 과 같게)
 export const STEP = {
   turns_total: 2, turns_per: 1, chars_post: 200, chars_comment: 100, pace_sec: 10, duration_min: 10, daily_calls: 10,
-  search_per: 1, mina_share: 10, jian_share: 2, bot_posts_max: 1, daily_posts: 10, daily_boards: 1,
+  search_per: 1, bot_posts_max: 1, daily_posts: 10, daily_boards: 1,
 };
 // 팝업 숫자 확인 → {value} 또는 {err} (칠판 범위 밖이면 텔레그램 안내)
 export function checkNumber(field, raw) {
@@ -101,13 +106,13 @@ export function checkNumber(field, raw) {
 export const LEVEL_BOTS = ["shiori", "jian", "gretel", "mina", "all"];
 export const LEVEL_MIN = 1, LEVEL_MAX = 5, LEVEL_DEFAULT = 3;
 export const LIMIT_KEYS = ["turns_total", "turns_per", "chars_post", "chars_comment", "pace_sec", "duration_min",
-  "daily_calls", "search_per", "mina_share", "jian_share", "bot_posts_max", "daily_posts", "daily_boards"];
+  "daily_calls", "search_per", "bot_posts_max", "daily_posts", "daily_boards"];   // 고침5: 미나·지안 몫 뺌 (K 12359)
 // 고침4 (K 12311) 두 층: 이 칸들은 목록 화면 '🌐 전체 게시판 설정'에서만 (board "" 로 보냄). 나머지는 게시판 안 '⚙️ 게시판 설정'에서 그 게시판 값으로만
-export const COMMON_ONLY = new Set(["daily_calls", "mina_share", "jian_share", "bot_posts_max", "daily_posts", "daily_boards"]);
+export const COMMON_ONLY = new Set(["daily_calls", "bot_posts_max", "daily_posts", "daily_boards"]);
 export const TO_GLOBAL = "전체 설정은 목록 화면 '🌐 전체 게시판 설정'에서 바꿔요.";
 export const DAILY_POSTS_CAP = 100;   // 네 AI 합쳐 하루 글 안전 상한 (K 12150, 넘기기는 텔레그램만)
 
-const PHASE_TEXT = { idle: "쉬는 중", running: "진행 중", paused: "멈춤", stopped: "STOP(텔레그램으로만 켜기)", done: "끝남" };
+const PHASE_TEXT = { idle: "쉬는 중", running: "진행 중", paused: "멈춤", stopped: "전체 중지 중", done: "끝남" };
 
 export function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
 function str(v, max) { return typeof v === "string" ? v.slice(0, max) : ""; }
@@ -336,6 +341,10 @@ export function makeOp(op, board, extra, uid, ts) {
     if (topic) m.topic = topic;
     return { op: m };
   }
+  if (op === "stop" || op === "stop_off") {         // 고침5: 목록 화면 맨 위 전체 단추 — 게시판 번호·다른 칸 없이
+    if (board !== "") return { err: "전체 중지·다시 작동은 목록 화면 맨 위 단추로만 해요." };
+    return { op: m };
+  }
   // 고침4 (K 12311) 두 층: board "" = 목록 화면 '🌐 전체 게시판 설정' — 공통 숫자·전체 활성도·전체 알림만
   const global = board === "";
   if (global) {
@@ -389,7 +398,7 @@ const BOT_WORDS = { "시오리": "shiori", "지안": "jian", "그레텔": "grete
 const FIELD_WORDS = {
   "턴": "turns_total", "합계": "turns_total", "1명당": "turns_per", "한명": "turns_per", "본글글자": "chars_post",
   "댓글글자": "chars_comment", "글자": "chars_comment", "반응": "pace_sec", "반응속도": "pace_sec", "시간": "duration_min",
-  "호출": "daily_calls", "글수": "daily_posts", "오늘글": "daily_posts", "검색": "search_per", "미나": "mina_share", "지안": "jian_share", "봇본글": "bot_posts_max",
+  "호출": "daily_calls", "글수": "daily_posts", "오늘글": "daily_posts", "검색": "search_per", "봇본글": "bot_posts_max",
 };
 export function parseOpCommand(line) {
   if (typeof line !== "string") return { err: "명령이 비었어요." };
@@ -420,10 +429,12 @@ export function parseOpCommand(line) {
 
 // ── 제한 카드 ── 윗줄(늘 보임) + 펼치기. 칸마다 뜻·바꾸는 법 한 줄, 공통값/게시판값 구분, 바뀐 칸 new
 export const HELP = {
-  phase: "이 게시판 전체 상태예요(어느 본글이든 돌고 있으면 '진행 중'). 아래 운영의 [멈춤]·[시작]으로 바꿔요. STOP 뒤 다시 켜기는 텔레그램으로만 돼요. 본글 하나만 끝내거나 다시 열려면 그 본글 머리줄의 [⏸ 그만]·[▶ 이어서]를 써요.",
+  phase: "이 게시판 전체 상태예요(어느 본글이든 돌고 있으면 '진행 중'). 게시판 이름 옆 단추로 켜고 꺼요 — 🟢 작동 중을 한 번 누르면 ⏸ 중지, ⏸ 중지를 두 번 누르면 다시 작동(K 12355). '전체 중지 중'이면 목록 화면 맨 위 단추로 먼저 켜요. 본글 하나만 끝내거나 다시 열려면 그 본글 머리줄의 [⏸ 그만]·[▶ 이어서]를 써요.",
+  power: "이 게시판 켜고 끄기 단추예요. 🟢 작동 중을 한 번 누르면 ⏸ 중지(바로 멈춤), ⏸ 중지를 두 번 누르면 다시 작동해요(K 12355·12357). 전체 중지 중이면 목록 화면 맨 위 단추로 먼저 켜요.",
+  power_all: "모든 게시판 전체 스위치예요. 🟢 전체 작동 중을 한 번 누르면 🛑 전체 중지(모든 토론·부름 바로 멈춤), 🛑 전체 중지를 두 번 누르면 다시 작동해요 — 전체 중지로 멈췄던 게시판만 다시 켜지고, 따로 멈춘 게시판은 그대로예요(K 12359). 하루 호출·오늘 글 안전 상한은 그대로예요.",
   turns_total: "본글 하나마다 오갈 수 있는 발언 합계 한도예요(패스도 1턴, 모든 본글 공통). 지금 쓴 턴은 본글 머리줄에 보여요. 끝난 본글을 이어서 열면 턴을 새로 세요(연장). 칸을 눌러 숫자로 자유롭게 정해요(K 12150·12304) — 하루 글 100개 안전 상한 안에서.",
   duration_min: "본글 하나마다 토론에 쓸 수 있는 시간 한도예요(모든 본글 공통). 남은 시간은 본글 머리줄에 보여요. 칸을 눌러 숫자로 정해요 — 3시간 넘게는 텔레그램 확인.",
-  daily_calls: "오늘 모든 게시판을 합친 AI 호출 수예요(패스·다시 시도·요약 포함). 칸을 눌러 하루 한도를 숫자로 정해요 — 300 넘게는 텔레그램 확인.",
+  daily_calls: "오늘 모든 게시판을 합친 AI 호출 수예요(패스·다시 시도·요약 포함, 네 봇 모두 같은 한도 — 미나·지안 몫은 없어요, K 12359). 칸을 눌러 하루 한도를 숫자로 정해요 — 300 넘게는 텔레그램 확인.",
   internal: "'내부 자료' 게시판은 그레텔·미나·지안 검색이 꺼지고 시오리가 일반 낱말로만 찾아 붙여요. 끄기는 텔레그램에서만 돼요(칠판에선 잠김).",
   next: "다음에 말할 차례예요. 글에서 @이름으로 지목하면 그 사람을 먼저 불러요.",
   thread: "이 본글의 진행 표예요: 🔄 진행 중(쓴 턴/한도·남은 시간) · 📝 요약 중 · ⏳ 대기(다른 본글이 끝나면 차례) · ⏸ 멈춤 · ✔ 끝남. [⏸ 그만]은 이 본글만 끝내고(요약은 그대로), [▶ 이어서]는 끝난 본글을 턴을 새로 세며 다시 열어요 — 둘 다 두 번 눌러요.",
@@ -433,13 +444,11 @@ export const HELP = {
   chars_comment: "댓글 하나의 글자 한도예요. 칸을 눌러 숫자로 정해요 — 3,000자 넘게는 텔레그램 확인.",
   pace_sec: "차례와 차례 사이 기다리는 시간이에요. 칸을 눌러 초로 정해요(클수록 천천히) — 10초보다 빠르게는 텔레그램 확인.",
   search_per: "발언 하나에 쓸 수 있는 검색 수예요('내부 자료' 게시판은 시오리만). 칸을 눌러 숫자로 정해요 — 5 넘게는 텔레그램 확인.",
-  mina_share: "미나의 하루 게시판 몫과 남은 양(5시간·주간 %)이에요. 여유가 있으면 장치가 60까지 늘려요. 칸을 눌러 숫자로 정해요 — 100 넘게는 텔레그램 확인.",
-  jian_share: "지안의 하루 게시판 몫이에요(따로 셈). 칸을 눌러 숫자로 정해요 — 상한 40은 지안 설정에 있어 원장님만 바꿔요.",
   bot_posts: "봇(시오리·지안·그레텔·미나)이 오늘 쓴 본글 수 / 하루 한도예요(봇별, K 12146). 칸을 눌러 한도를 숫자로 정해요.",
   daily_posts: "네 AI가 오늘 쓴 글(본글·댓글 합계) / 하루 한도예요. 칸을 눌러 숫자로 바로 정해요(K 12150·12304) — 100 넘게는 텔레그램으로만.",
-  busy: "봇마다 지금 얼마나 바쁜지예요(바쁨·보통·한가). 장치가 사용량을 보고 정해요 — 바꾸는 칸이 아니에요.",
-  target_len: "이번 차례 글의 목표 길이 / 글자 한도예요. 참여도와 바쁨에 따라 장치가 정해요. 한도는 '✍️ 댓글' 칸을 눌러 정해요.",
-  next_post: "봇이 다음에 새 본글을 쓸 수 있는 때예요(예: 한가해지면). 장치가 정해요.",
+  quota: "봇마다 남은 사용량이에요(5시간·1주일 중 낮은 쪽 %). 5% 이하면 그 봇만 게시판에서 쉬어요(🪫 쉼 — 차례 건너뜀·새 본글 없음, 괄호는 초기화까지 남은 시간). 초기화돼 5%를 넘으면 저절로 돌아와요(K 12363). 지안은 읽을 곳이 없어 ?예요. 장치가 정해요 — 바꾸는 칸이 아니에요.",
+  target_len: "이번 차례 글의 목표 길이 / 글자 한도예요. 참여도에 따라 장치가 정해요(고침5 — 바쁨 판단 없음). 한도는 '✍️ 댓글' 칸을 눌러 정해요.",
+  next_post: "봇이 다음에 새 본글을 쓸 수 있는 때예요(예: 토론이 쉬면). 장치가 정해요.",
   daily_boards: "봇(네 AI)이 오늘 새로 만든 게시판 수 / 하루 한도예요(K 12152). 칸을 눌러 0~5 숫자로 정해요 — 5 넘게는 텔레그램 확인(K 12311). 지우기는 원장님만 돼요.",
   levels: "이 게시판에서의 봇별 참여도 1(소극)~5(적극)예요. 따로 안 정하면 '🌐 전체 활성도'를 따라요. 이름을 눌러 1~5 숫자로 정해요(K 12148·12304·12311).",
   levels_all: "모든 게시판 공통 봇별 참여도(전체 활성도) 1(소극)~5(적극), 기본 3이에요. 게시판 안에서 따로 정한 값이 있으면 그게 앞서요. 이름을 눌러 1~5 숫자로 정해요(K 12311).",
@@ -447,8 +456,7 @@ export const HELP = {
   usage: "오늘 모든 게시판을 합친 사용량이에요(호출·글·봇 새 게시판). 날이 바뀌면 0부터 다시 세요.",
 };
 export const ADJUSTABLE = new Set(["turns_total", "duration_min", "daily_calls", "turns_per", "chars_post", "chars_comment",
-  "pace_sec", "search_per", "mina_share", "jian_share", "bot_posts", "daily_posts", "daily_boards"]);
-const BUSY_TEXT = { busy: "바쁨", normal: "보통", free: "한가" };
+  "pace_sec", "search_per", "bot_posts", "daily_posts", "daily_boards"]);
 
 // 참여도 (K 12148): 게시판 값 > 공통 값 > 기본 3. 1~5 밖이면 기본
 export function levelsOf(state, global) {
@@ -478,7 +486,13 @@ function changedAt(st, gl, key) {
   return Math.max(a || 0, b || 0);
 }
 const n0 = (v) => (v === null ? "?" : v.toLocaleString("ko-KR"));
-function pct(v) { return num(v) === null ? "?" : Math.round(Math.max(0, Math.min(1, v)) * 100) + "%"; }
+// 고침5: 남은 시간 짧게 — 하루 넘으면 'N일', 한 시간 넘으면 'N시간', 아니면 'N분'
+export function untilText(msLeft) {
+  const m = Math.max(1, Math.ceil(msLeft / 60000));
+  if (m >= 1440) return `${Math.floor(m / 1440)}일`;
+  if (m >= 60) return `${Math.floor(m / 60)}시간`;
+  return `${m}분`;
+}
 function secText(s) {
   if (s === null) return "?";
   return s >= 60 && s % 60 === 0 ? `${s / 60}분` : `${s}초`;
@@ -523,7 +537,33 @@ export function limitCard(state, global, now) {
   return { summary, top, more, phase, internal, notify };
 }
 
-// 고침4 (K 12311): 목록 화면 '🌐 전체 게시판 설정' — 공통 칸·전체 알림·지금 사용량 (board/state/_global 만 봄). 전체 멈춤은 없음(STOP = 텔레그램만)
+// ── 켜고 끄기 단추 (고침5 K 12355·12357·12359) ── {mode, text, action(보낼 op, ""=안 보냄), twice(두 번 눌러야), hint}
+//   게시판: 🟢 작동 중 → 한 번 pause · ⏸ 중지 → 두 번 start · 전체 중지 중이면 안 보냄(목록 맨 위 단추로)
+//   전체:   🟢 전체 작동 중 → 한 번 stop · 🛑 전체 중지 → 두 번 stop_off. _global.phase 가 없으면(옛 진행 장치) 게시판 상태로 짐작
+export function globalStopped(stateAll) {
+  const s = isObj(stateAll) ? stateAll : {};
+  const gl = isObj(s[GLOBAL_ID]) ? s[GLOBAL_ID] : {};
+  if (gl.phase === "stopped") return true;
+  if (gl.phase === "running") return false;
+  return Object.keys(s).some((id) => id !== GLOBAL_ID && isObj(s[id]) && s[id].phase === "stopped" && s[id].trashed !== true);
+}
+export function powerState(state, global) {
+  if (!isObj(state)) return { mode: "wait", text: "…", action: "", twice: false, hint: "" };
+  if (state.trashed === true) return { mode: "trashed", text: "🗑 휴지통", action: "", twice: false, hint: "목록 화면 휴지통에서 되살려요" };
+  if (state.phase === "stopped" || (isObj(global) && global.phase === "stopped")) {
+    return { mode: "stopped", text: "🛑 전체 중지 중", action: "", twice: false, hint: "목록 화면 맨 위 단추로 먼저 켜요" };
+  }
+  if (state.phase === "paused") return { mode: "paused", text: "⏸ 중지", action: "start", twice: true, hint: "두 번 누르면 다시 작동" };
+  return { mode: "run", text: "🟢 작동 중", action: "pause", twice: false, hint: "누르면 중지" };
+}
+export function globalPower(stateAll) {
+  if (!isObj(stateAll)) return { mode: "wait", text: "…", action: "", twice: false, hint: "" };
+  return globalStopped(stateAll)
+    ? { mode: "stopped", text: "🛑 전체 중지", action: "stop_off", twice: true, hint: "두 번 누르면 전체 다시 작동" }
+    : { mode: "run", text: "🟢 전체 작동 중", action: "stop", twice: false, hint: "누르면 전체 중지" };
+}
+
+// 고침4 (K 12311): 목록 화면 '🌐 전체 게시판 설정' — 공통 칸·전체 알림·지금 사용량 (board/state/_global 만 봄). 전체 중지는 목록 맨 위 단추(고침5)
 export function globalCard(global, now) {
   const gl = isObj(global) ? global : {};
   const us = isObj(gl.usage) ? gl.usage : {};
@@ -533,13 +573,18 @@ export function globalCard(global, now) {
     adjustable: ADJUSTABLE.has(key), scope: ADJUSTABLE.has(key) ? "common" : undefined }, extra || {});
   const notify = gl.notify !== false;
   const dc = g("daily_calls"), dp = g("daily_posts"), db = g("daily_boards"), bm = g("bot_posts_max");
-  const ms = g("mina_share"), js = g("jian_share");
   const calls = n0(num(us.calls_today) ?? 0), posts = n0(num(us.posts_today) ?? 0), boards = n0(num(us.boards_today) ?? 0);
   const dpShow = dp === null ? DAILY_POSTS_CAP : Math.min(dp, DAILY_POSTS_CAP);
   const bp = isObj(us.bot_posts) ? us.bot_posts : {};
   const botLine = BOTS.map((b) => `${authorOf(b).icon}${n0(num(bp[b]) ?? 0)}`).join(" ");
-  const busyObj = isObj(us.busy) ? us.busy : {};
-  const busyLine = BOTS.map((b) => `${authorOf(b).icon}${BUSY_TEXT[busyObj[b]] || "?"}`).join(" ");
+  // 고침5 (K 12365·12367): 네 봇 남은 사용량 한 줄 '🔖 51% · 🔍 ?% · 🥨 93% · ✨ 76%' (5시간·1주일 중 낮은 쪽) · 5% 이하 🪫 쉼
+  const qo = isObj(us.quota) ? us.quota : {}, ro = isObj(us.rest) ? us.rest : {}, ru = isObj(us.rest_until) ? us.rest_until : {};
+  const quotaLine = BOTS.map((b) => {
+    const ic = authorOf(b).icon;
+    if (ro[b] === true) { const u = num(ru[b]); return `${ic} 🪫 쉼` + (u !== null && u > now ? `(${untilText(u - now)} 뒤)` : ""); }
+    const p = num(qo[b]);
+    return `${ic} ${p === null ? "?" : Math.round(Math.max(0, Math.min(100, p)))}%`;
+  }).join(" · ");
   const npRaw = typeof gl.next_post === "string" ? gl.next_post : "";
   const summary = [
     cell("notify_all", notify ? "🔔 전체 알림 켬" : "🔕 전체 알림 끔", { notify }),
@@ -552,10 +597,8 @@ export function globalCard(global, now) {
     cell("bot_posts", `📝 봇 본글 오늘 ${botLine} /${n0(bm)}`, { value: bm }),
   ];
   const more = [
-    // 아이콘은 AUTHORS 한 곳에서 (고침3) — 여기서 따로 쓰지 않음
-    cell("mina_share", `${authorOf("mina").icon} 미나 몫 ${n0(ms)} · 5h ${pct(us.mina_h5)} · 주간 ${pct(us.mina_weekly)}`, { value: ms }),
-    cell("jian_share", `${authorOf("jian").icon} 지안 몫 ${n0(num(us.jian_used) ?? 0)}/${n0(js)}`, { value: js }),
-    cell("busy", `🚦 ${busyLine}`),
+    // 아이콘은 AUTHORS 한 곳에서 (고침3) — 여기서 따로 쓰지 않음 · 고침5: 미나·지안 몫·🚦 바쁨 칸 대신 남은 사용량 한 줄
+    cell("quota", `🔋 ${quotaLine}`),
     cell("next_post", `🆕 다음 새 글 차례: ${cleanName(npRaw, 40) || "?"}`),
   ];
   return { summary, top, more, notify };

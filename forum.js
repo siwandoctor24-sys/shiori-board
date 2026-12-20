@@ -7,13 +7,13 @@ import {
 import {
   ID_RE, buildBoards, buildTree, makeKPost, makeOp, parseOpCommand, limitCard, authorOf, fieldOf,
   K_TEXT_MAX, NAME_MAX, TOPIC_MAX, MAX_DEPTH, GLOBAL_ID, BOTS, HELP, levelsOf, levelDots, splitReplyMark,
-  threadNoOf, postNo, threadBadge, checkNumber, STEP, globalCard,
-} from "./forum-logic.js?v=20261220-3";
+  threadNoOf, postNo, threadBadge, checkNumber, STEP, globalCard, powerState, globalPower,
+} from "./forum-logic.js?v=20261221-1";
 
 const AI_LIMIT = 500;   // 게시판마다 최근 몇 개만 받기
 const K_LIMIT = 300;
 const CONFIRM_MS = 3000; // 두 번 눌러 보내기 (폰 잘못 누름 막기)
-const TWICE_OPS = new Set(["start", "trash"]); // 운영 입력칸에서 두 번 눌러야 하는 것 (통합판 12-20, K 12150)
+const TWICE_OPS = new Set(["start", "trash"]); // 운영 입력칸에서 두 번 눌러야 하는 것 (통합판 12-20, K 12150 — 고침5: [멈춤]·[시작]은 머리줄 단추 하나로 옮김)
 
 export function createForum(ctx) {
   const { db, $, getUser, show, addUnsub, onReadError, isDenied } = ctx;
@@ -90,8 +90,10 @@ export function createForum(ctx) {
       stateAll = snap.val();
       renderList(first); first = false;
       globalPanel.render();                   // 🌐 전체 게시판 설정 (고치기 중에도 그림 — 목록 칸과 따로)
+      allPower.render();                      // 고침5: 맨 위 전체 단추
     }, onReadError));
-    const tick = setInterval(() => globalPanel.render(), 30000);   // '보내는 중' 시간 넘김
+    allPower.render();
+    const tick = setInterval(() => { globalPanel.render(); allPower.render(); }, 30000);   // '보내는 중' 시간 넘김·쉼 남은 시간
     addUnsub(() => clearInterval(tick));
     addUnsub(onValue(ref(db, "board/k_ops"), (snap) => {
       opsPending = snap.exists() ? snap.size : 0;
@@ -191,12 +193,13 @@ export function createForum(ctx) {
     $("fb-topic").textContent = "";
     msg("fb-note", ""); msg("fb-op-note", ""); msg("fb-post-error", "");
     addUnsub(onValue(ref(db, `board/state/${id}`), (s) => { curState = s.val(); renderHead(); renderCard(); renderThreads(); }, onReadError));
-    addUnsub(onValue(ref(db, `board/state/${GLOBAL_ID}`), (s) => { curGlobal = s.val(); renderCard(); }, onReadError));
+    addUnsub(onValue(ref(db, `board/state/${GLOBAL_ID}`), (s) => { curGlobal = s.val(); renderCard(); boardPower.render(); }, onReadError));
     addUnsub(onValue(query(ref(db, `board/k/${id}`), limitToLast(K_LIMIT)), (s) => { kVal = s.val(); renderThreads(); }, onReadError));
     addUnsub(onValue(query(ref(db, `board/ai/${id}`), limitToLast(AI_LIMIT)), (s) => { aiVal = s.val(); renderThreads(); }, onReadError));
     addUnsub(onValue(ref(db, "board/k_ops"), (snap) => { opsPending = snap.exists() ? snap.size : 0; renderPending(); },
       () => { opsPending = 0; renderPending(); }));
-    const tick = setInterval(() => { renderBadges(); renderCard(); }, 30000);   // 본글 머리줄 남은 시간 · '보내는 중' 시간 넘김 (고침4)
+    boardPower.render();
+    const tick = setInterval(() => { renderBadges(); renderCard(); boardPower.render(); }, 30000);   // 본글 머리줄 남은 시간 · '보내는 중' 시간 넘김 (고침4)
     addUnsub(() => { clearInterval(tick); cur = null; document.title = "栞(Shiori) board"; });
   }
   function renderHead() {
@@ -208,19 +211,77 @@ export function createForum(ctx) {
     const trashed = s.trashed === true;
     $("fb-trashed").hidden = !trashed;
     $("fb-new-post").hidden = trashed;
+    boardPower.render();
   }
+
+  // ── 켜고 끄기 단추 하나 (고침5 K 12355·12357·12359) ── 게시판 머리줄 'fb-power' · 목록 화면 맨 위 'gs-power'
+  //   글자 = 지금 상태(🟢 작동 중 / ⏸ 중지 / 🛑 전체 중지 …), 누르면 반대로. 끄기는 한 번, 켜기는 두 번('한 번 더 누르면 …')
+  //   보낸 뒤 상태가 바뀔 때까지(최대 1분) '보내는 중…' — 같은 것을 두 번 보내지 않게
+  const POWER_PENDING_MS = 60000;
+  function makePower(btnId, hintId, stateOf, boardOf, noteId, active) {
+    const Q = { armed: 0, pending: null };
+    const armedNow = () => Q.armed && Date.now() - Q.armed <= CONFIRM_MS;
+    function render() {
+      if (!active()) return;
+      const b = $(btnId);
+      const s = stateOf();
+      if (Q.pending && (s.mode !== Q.pending.mode || Date.now() - Q.pending.at > POWER_PENDING_MS)) Q.pending = null;
+      if (!armedNow()) { Q.armed = 0; delete b.dataset.armed; }
+      b.textContent = Q.pending ? "보내는 중…" : armedNow() ? (s.action === "stop_off" ? "한 번 더 → 전체 다시 작동" : "한 번 더 → 다시 작동") : s.text;
+      b.dataset.mode = s.mode;
+      b.disabled = Boolean(Q.pending);
+      b.setAttribute("aria-label", s.text + (s.hint ? " — " + s.hint : ""));
+      b.title = s.hint;
+      $(hintId).textContent = Q.pending || armedNow() ? "" : s.hint;
+    }
+    $(btnId).addEventListener("click", (e) => {
+      e.preventDefault();
+      if (!active() || Q.pending) return;
+      const s = stateOf();
+      if (!s.action) { if (s.hint) msg(noteId, `${s.text} — ${s.hint}.`, true); return; }
+      if (s.twice && !armedNow()) {
+        Q.armed = Date.now();
+        $(btnId).dataset.armed = "1";
+        render();
+        setTimeout(render, CONFIRM_MS + 50);
+        return;
+      }
+      Q.armed = 0;
+      Q.pending = { mode: s.mode, at: Date.now() };
+      render();
+      sendOp(s.action, boardOf(), {}, noteId).then((sent) => { if (!sent) Q.pending = null; render(); });
+    });
+    function reset() {
+      Q.armed = 0; Q.pending = null;
+      const b = $(btnId);
+      delete b.dataset.armed;
+      b.disabled = false;
+      b.textContent = "…";
+      $(hintId).textContent = "";
+    }
+    return { render, reset };
+  }
+  const boardPower = makePower("fb-power", "fb-power-hint", () => powerState(curState, curGlobal), () => cur, "fb-op-note", () => Boolean(cur));
+  const allPower = makePower("gs-power", "gs-power-hint", () => globalPower(stateAll), () => "", "gs-note", () => listOpen);
 
   // ── 설정 판 (고침4 K 12277·12285·12304·12311) ── 같은 모양 둘:
   //   게시판 안 'fb' = '⚙️ 게시판 설정' (이 게시판 칸만 — 한도·이 게시판 참여도, 늘 board 범위로 보냄) + 운영 버튼은 index.html 고정
-  //   목록 화면 'gs' = '🌐 전체 게시판 설정' (공통 칸·전체 활성도·전체 알림·지금 사용량 — board "" 로 보냄, 전체 멈춤 없음)
+  //   목록 화면 'gs' = '🌐 전체 게시판 설정' (공통 칸·전체 활성도·전체 알림·지금 사용량·남은 사용량 — board "" 로 보냄)
   //   접힘: 이름·한 줄 요약·[펼치기 ▼] / 펼침: 숫자 칸(누르면 숫자 팝업 — [확인] 한 번만 보냄) + 참여도. 화면이 바뀌면 접힘
-  //   [멈춤]은 한 번, [시작]·[휴지통]은 두 번 (K 12150) · 숫자·참여도는 팝업 [확인]이 곧 확인
+  //   [휴지통]은 두 번 (K 12150) · 숫자·참여도는 팝업 [확인]이 곧 확인 · 켜고 끄기는 makePower (고침5)
+  //   고침5 (K 12353): 뜻 풀이·숫자 팝업은 누른 칸 바로 밑에 붙임(설정 칸 맨 위 X) · 바꿀 수 있는 칸 ✎ / 상태 칸 ⓘ (모양도 다름)
   const PENDING_MS = 60000;
   function makePanel(p, cfg) {
     // cfg: board() → 보낼 게시판 id(전체는 ""), card(now) → {summary, top, more}, levels() → {봇: 1~5}, scope "board"|"common",
     //      note 알림 칸 id, levelsHelp, active() → 지금 그릴 화면인지
-    const P = { open: false, pop: null, pending: new Map() };
+    const P = { open: false, pop: null, help: null, pending: new Map() };
     const id = (x) => $(`${p}-${x}`);
+    const popEl = id("num-pop"), helpEl = id("card-help");   // 고침5: 누른 칸 밑으로 옮겨 붙임 — 처음 잡은 것을 계속 씀(옮겨도 잃지 않게)
+    let helpShown = false;
+    function place(box, key, help) {   // 칸(또는 참여도 줄) 하나 바로 다음 자리: 열린 숫자 팝업 · 뜻 풀이
+      if (P.pop && P.pop.key === key) box.append(popEl);
+      else if (P.help === key && help) { helpEl.textContent = help; helpEl.hidden = false; helpEl.dataset.key = key; box.append(helpEl); helpShown = true; }
+    }
     function settle(key, now) {        // 새 숫자가 오면(=보낸 값) 또는 시간 넘김이면 '보내는 중' 풀기
       const q = P.pending.get(key);
       if (!q) return;
@@ -234,16 +295,18 @@ export function createForum(ctx) {
     function render() {
       if (!cfg.active()) return;
       const c = cfg.card(Date.now());
+      helpShown = false;
       const sum = id("card-summary");
       sum.replaceChildren();
-      for (const x of c.summary) sum.append(cell(x));
+      for (const x of c.summary) { sum.append(cell(x)); place(sum, x.key, x.help); }
       const top = id("card-top");
       top.replaceChildren();
-      for (const x of c.top) top.append(cell(x, true));
+      for (const x of c.top) { top.append(cell(x, true)); place(top, x.key, x.help); }
       const more = id("card-more");
       more.replaceChildren();
-      for (const x of c.more) more.append(cell(x, true));
+      for (const x of c.more) { more.append(cell(x, true)); place(more, x.key, x.help); }
       renderLevels();
+      if (!helpShown) { helpEl.hidden = true; P.help = null; }
       id("card").classList.toggle("open", P.open);
       id("card-body").hidden = !P.open;
       id("card-toggle").textContent = P.open ? "접기 ▲" : "펼치기 ▼";
@@ -270,14 +333,16 @@ export function createForum(ctx) {
       for (const b of BOTS) {
         const a = authorOf(b);
         box.append(row(`${a.icon}${a.name}`, b, `${levelDots(lv[b])} ${lv[b]}`, lv[b]));
+        place(box, "level:" + b);
       }
       const same = BOTS.every((b) => lv[b] === lv[BOTS[0]]) ? lv[BOTS[0]] : null;   // 다 같이 = 넷이 같을 때만 그 값
       box.append(row("👥 다 같이", "all", "", same));    // 서로 다르면 빈칸으로 열림 (어떤 숫자든 보냄)
+      place(box, "level:all");
     }
     function cell(x, withScope) {
-      const d = el("div", "card-cell" + (x.isNew ? " is-new" : "") + (x.locked ? " locked" : "") + (x.adjustable ? " adjustable" : ""));
+      const d = el("div", "card-cell" + (x.isNew ? " is-new" : "") + (x.locked ? " locked" : "") + (x.adjustable ? " adjustable" : " info"));
       d.dataset.key = x.key;
-      const label = el("button", "cell-label", x.adjustable ? x.text + " ✎" : x.text);
+      const label = el("button", "cell-label", x.adjustable ? x.text + " ✎" : x.text + " ⓘ");   // 고침5 (K 12353): 상태 칸 = ⓘ
       label.type = "button";
       if (x.adjustable) {
         settle(x.key, x.value);
@@ -286,12 +351,10 @@ export function createForum(ctx) {
           value: x.value, help: x.help }));
       } else {
         label.setAttribute("aria-label", x.text + " — 뜻 보기");
-        label.addEventListener("click", () => {
-          const h = id("card-help");
-          const same = h.dataset.key === x.key && !h.hidden;
-          h.dataset.key = x.key;
-          h.textContent = x.help;
-          h.hidden = same || !x.help;
+        label.addEventListener("click", () => {      // 고침5 (K 12353): 뜻 풀이는 이 칸 바로 밑 — 같은 칸 다시 누르면 닫힘
+          P.help = P.help === x.key || !x.help ? null : x.key;
+          if (P.help) { P.pop = null; popEl.hidden = true; }
+          render();
         });
       }
       d.append(label);
@@ -302,10 +365,10 @@ export function createForum(ctx) {
       if (P.pending.has(x.key)) d.append(pendTag(x.key));
       return d;
     }
-    function openPop(q) { P.pop = q; renderPop(); }
+    function openPop(q) { P.pop = q; P.help = null; render(); renderPop(); }   // 고침5: 팝업도 누른 칸 바로 밑 (render 가 옮김)
     function closePop() { P.pop = null; renderPop(); }
     function renderPop() {
-      const box = id("num-pop");
+      const box = popEl;
       box.replaceChildren();
       box.hidden = !P.pop;
       if (!P.pop) return;
@@ -346,10 +409,10 @@ export function createForum(ctx) {
       setTimeout(() => input.focus(), 0);
     }
     function reset() {                 // 화면이 바뀌면: 접힘·팝업·'보내는 중'·도움말 풀기 (자료가 오기 전 첫 그림도 접힌 모양)
-      P.open = false; P.pop = null; P.pending = new Map();
-      id("num-pop").hidden = true;
-      id("num-pop").replaceChildren();
-      id("card-help").hidden = true;
+      P.open = false; P.pop = null; P.help = null; P.pending = new Map();
+      popEl.hidden = true;
+      popEl.replaceChildren();
+      helpEl.hidden = true;
       id("card-body").hidden = true;
       id("card").classList.remove("open");
       id("card-toggle").textContent = "펼치기 ▼";
@@ -600,6 +663,8 @@ export function createForum(ctx) {
     // 고침4 (K 12285·12304·12311): 두 설정 판 모두 접힘·팝업·'보내는 중' 풀기
     boardPanel.reset();
     globalPanel.reset();
+    boardPower.reset();                       // 고침5: 켜고 끄기 단추 '한 번 더'·'보내는 중' 풀기
+    allPower.reset();
     listOpen = false;
   }
 
