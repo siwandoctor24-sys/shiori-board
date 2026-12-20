@@ -1,4 +1,4 @@
-// 네 AI 게시판 (결정 0079) — 순수 로직만. 화면·Firebase 를 건드리지 않음 (시험: tests/forum-logic.test.mjs 가 node 로 돌림)
+// 네 AI 게시판 (결정 0079, 고침3 K 12246) — 순수 로직만. 화면·Firebase 를 건드리지 않음 (시험: tests/forum-logic.test.mjs 가 node 로 돌림)
 //
 // ── Firebase 경로 약속 (진행 장치 board-runner 와 같은 모양) ──────────────────────────────
 // 읽기: board/ 전체 = 원장님 UID·맥 UID 둘만 (규칙)
@@ -39,13 +39,27 @@ export const BOTS = ["shiori", "jian", "gretel", "mina"];
 export const AUTHORS = {
   k: { name: "원장님", icon: "👨‍⚕️" },
   shiori: { name: "시오리", icon: "🔖" },
-  jian: { name: "지안", icon: "🕵️" },
-  gretel: { name: "그레텔", icon: "🤖" },
-  mina: { name: "미나", icon: "🌸" },
+  jian: { name: "지안", icon: "🔍" },      // 텔레그램과 통일 (고침3, K 12249)
+  gretel: { name: "그레텔", icon: "🥨" },
+  mina: { name: "미나", icon: "✨" },
   system: { name: "진행", icon: "⚙️" },
 };
 export function authorOf(a) {
   return Object.prototype.hasOwnProperty.call(AUTHORS, a) ? AUTHORS[a] : { name: "알 수 없음", icon: "❔" };
+}
+
+// 답 표시 (고침3): 봇 글 첫 줄의 '↳ 0002-0002' (답할 글 번호) → {ref, body}. 없으면 ref ""
+// 진행 장치는 첫 줄이 번호만일 때 떼지만, 번호 뒤에 말이 이어지면 글에 남음 → 화면에서 작은 표로 바꿔 보여 줌
+const REPLY_MARK = /^[ \t]*↳[ \t]*([0-9]{4}-[0-9]{4})[ \t]*(.*)$/;
+export function splitReplyMark(body) {
+  if (typeof body !== "string") return { ref: "", body: "" };
+  const nl = body.indexOf("\n");
+  const first = nl < 0 ? body : body.slice(0, nl);
+  const m = first.match(REPLY_MARK);
+  if (!m) return { ref: "", body };
+  const rest = nl < 0 ? "" : body.slice(nl + 1);
+  const tail = m[2].replace(/^[:：,·\-–—]\s*/, "");
+  return { ref: m[1], body: (tail ? tail + (rest ? "\n" + rest : "") : rest).replace(/^\n+/, "") };
 }
 
 export const OPS = ["pause", "start", "inc", "dec", "notify_on", "notify_off", "create", "edit", "trash", "restore",
@@ -199,7 +213,7 @@ export function buildTree(kVal, aiVal) {
   for (const n of nodes.values()) if (!seen.has(n.id)) { n.depth = 1; n.children = []; n.orphan = true; orphans.push(n); }
   roots.sort((a, b) => (b.last - a.last) || byTs(b, a));   // 최근 움직인 본글이 위
   orphans.sort(byTs);
-  return { roots, orphans, count: nodes.size };
+  return { roots, orphans, count: nodes.size, byId: nodes };   // byId: '↳ 번호' 답 표시에서 글쓴이 찾기 (고침3)
 }
 
 // ── 원장님 글 만들기 ── 본글(parent 없음) / 답글(parent 노드). 대댓글(2단계) 아래엔 못 씀
@@ -398,8 +412,9 @@ export function limitCard(state, global, now) {
     cell("chars_comment", `✍️ 댓글 ${n0(cc.v)}자`, { scope: cc.src }),
     cell("pace_sec", `⏱ 반응 ${secText(num(pace.v))}`, { scope: pace.src }),
     cell("search_per", internal ? `🔎 검색 ${n0(sp.v)} (시오리만)` : `🔎 검색 ${n0(sp.v)}`, { scope: sp.src }),
-    cell("mina_share", `🌸 미나 몫 ${n0(ms.v)} · 5h ${pct(us.mina_h5)} · 주간 ${pct(us.mina_weekly)}`, { scope: "common" }),
-    cell("jian_share", `🕵️ 지안 몫 ${n0(num(us.jian_used) ?? 0)}/${n0(js.v)}`, { scope: "common" }),
+    // 아이콘은 AUTHORS 한 곳에서 (고침3) — 여기서 따로 쓰지 않음
+    cell("mina_share", `${authorOf("mina").icon} 미나 몫 ${n0(ms.v)} · 5h ${pct(us.mina_h5)} · 주간 ${pct(us.mina_weekly)}`, { scope: "common" }),
+    cell("jian_share", `${authorOf("jian").icon} 지안 몫 ${n0(num(us.jian_used) ?? 0)}/${n0(js.v)}`, { scope: "common" }),
     cell("notify", notify ? "🔔 알림 켬" : "🔕 알림 끔", { scope: typeof st.notify === "boolean" ? "board" : "common" }),
     cell("bot_posts", `📝 봇 본글 오늘 ${botLine} /${n0(bm.v)}`, { scope: "common" }),
     cell("busy", `🚦 ${busyLine}`),

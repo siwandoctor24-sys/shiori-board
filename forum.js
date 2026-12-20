@@ -6,8 +6,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 import {
   ID_RE, buildBoards, buildTree, makeKPost, makeOp, parseOpCommand, limitCard, authorOf, fieldOf,
-  K_TEXT_MAX, NAME_MAX, TOPIC_MAX, MAX_DEPTH, GLOBAL_ID, BOTS, HELP, levelsOf, levelDots,
-} from "./forum-logic.js?v=20261220-1";
+  K_TEXT_MAX, NAME_MAX, TOPIC_MAX, MAX_DEPTH, GLOBAL_ID, BOTS, HELP, levelsOf, levelDots, splitReplyMark,
+} from "./forum-logic.js?v=20261220-2";
 
 const AI_LIMIT = 500;   // 게시판마다 최근 몇 개만 받기
 const K_LIMIT = 300;
@@ -78,7 +78,10 @@ export function createForum(ctx) {
   function openList() {
     show("forum-list-view");
     msg("forum-list-note", "");
-    addUnsub(onValue(ref(db, "board/state"), (snap) => { stateAll = snap.val(); renderList(); }, onReadError));
+    addUnsub(resetTransient);                 // 목록을 떠날 때(뒤로가기·주소 바뀜·로그아웃) 고치기 모드 등 풀기 (고침3)
+    if (editAfterNav) { editing = editAfterNav; editAfterNav = null; }   // 게시판 안 운영 [고치기] → 그 게시판 고치기 칸 열기
+    let first = true;   // 목록에 들어와 첫 자료는 고치기 중이어도 그림 (고치기 칸을 여는 첫 그리기)
+    addUnsub(onValue(ref(db, "board/state"), (snap) => { stateAll = snap.val(); renderList(first); first = false; }, onReadError));
     addUnsub(onValue(ref(db, "board/k_ops"), (snap) => {
       opsPending = snap.exists() ? snap.size : 0;
       renderPending();
@@ -93,6 +96,7 @@ export function createForum(ctx) {
     }
   }
   let editing = null;   // 고치는 중인 게시판 id (그동안 다시 그리지 않음)
+  let editAfterNav = null;   // 게시판 안 운영 [고치기]가 목록으로 넘길 때 한 번만 쓰는 값
   function renderList(force) {
     if (editing && !force) return;
     const { live, trash } = buildBoards(stateAll);
@@ -166,10 +170,12 @@ export function createForum(ctx) {
   let replyTo = null;        // 답글 다는 글 id
   let replyDraft = "";
   let cardOpen = false;
+  let curById = new Map();   // 지금 글 트리의 id → 글 ('↳ 번호' 답 표시용)
 
   function openBoard(id) {
     cur = id; curState = null; curGlobal = null; kVal = null; aiVal = null; replyTo = null; replyDraft = "";
     show("forum-board-view");
+    addUnsub(resetTransient);                 // 게시판을 떠날 때 '한 번 더'·답글 칸·펼친 카드 풀기 (고침3)
     $("fb-title").textContent = id;
     $("fb-topic").textContent = "";
     msg("fb-note", ""); msg("fb-op-note", ""); msg("fb-post-error", "");
@@ -284,7 +290,7 @@ export function createForum(ctx) {
     }
     delete b.dataset.armedAt;
     if (b.dataset.label) b.textContent = b.dataset.label;
-    if (b.dataset.op === "edit") { location.hash = "#/f"; return; }
+    if (b.dataset.op === "edit") { editAfterNav = cur; location.hash = "#/f"; return; }   // 목록에서 이 게시판 고치기 칸을 바로 엶
     sendOp(b.dataset.op, cur, {}, "fb-op-note");
   });
   $("fb-op-form").addEventListener("submit", (e) => {
@@ -303,7 +309,8 @@ export function createForum(ctx) {
     // 답글 쓰던 글 지키기
     const open = box.querySelector(".reply-form textarea");
     if (open) replyDraft = open.value;
-    const { roots, orphans } = buildTree(kVal, aiVal);
+    const { roots, orphans, byId } = buildTree(kVal, aiVal);
+    curById = byId;
     box.replaceChildren();
     for (const r of roots) box.append(threadCard(r));
     if (orphans.length) {
@@ -323,14 +330,21 @@ export function createForum(ctx) {
   }
   function nodeView(n) {
     const a = authorOf(n.author);
-    const art = el("article", `post depth-${Math.min(n.depth || 0, MAX_DEPTH)} by-${n.author in { k: 1, shiori: 1, jian: 1, gretel: 1, mina: 1, system: 1 } ? n.author : "x"}`);
+    const depth = Math.min(n.depth || 0, MAX_DEPTH);
+    const art = el("article", `post depth-${depth} by-${n.author in { k: 1, shiori: 1, jian: 1, gretel: 1, mina: 1, system: 1 } ? n.author : "x"}`);
+    if (ID_RE.test(n.id)) art.dataset.postId = n.id;   // '↳ 번호' 눌러 찾아가기용 (id 속성은 안 씀 — 페이지 id 와 안 겹치게)
     const head = el("div", "post-head");
     head.append(el("span", "post-icon", a.icon), el("span", "post-author", a.name));
-    if ((n.depth || 0) === 0) head.append(el("span", "post-kind", n.author === "k" ? "본글" : "본글 · " + a.name));
+    // 단계 표 (고침3): 본글·댓글·대댓글을 글자로도 구분
+    if (depth === 0) head.append(el("span", "post-kind kind-0", n.author === "k" ? "본글" : "본글 · " + a.name));
+    else head.append(el("span", `post-kind kind-${depth}`, depth === 1 ? "댓글" : "대댓글"));
     head.append(el("span", "muted small post-time", timeText(n.ts)));
     if (n.pass) head.append(el("span", "muted small", "[패스]"));
-    const body = el("div", "post-body", n.body);   // 글자로만
-    art.append(head, body);
+    const mark = splitReplyMark(n.body);
+    art.append(head);
+    if (mark.ref) art.append(replyRef(mark.ref));
+    const body = el("div", "post-body", mark.body);   // 글자로만
+    art.append(body);
     if (n.sources && n.sources.length) {
       const ul = el("ul", "post-sources");
       for (const src of n.sources) {
@@ -361,6 +375,22 @@ export function createForum(ctx) {
       art.append(kids);
     }
     return art;
+  }
+  // '↳ 0002-0002' → 작은 표 "↳ 🔖시오리 글에 답 · 0002-0002" (누르면 그 글로 이동)
+  function replyRef(ref) {
+    const t = curById.get(ref);
+    const who = t ? `${authorOf(t.author).icon}${authorOf(t.author).name} 글에 답` : "글에 답";
+    const b = el("button", "reply-ref", `↳ ${who} · ${ref}`);
+    b.type = "button";
+    b.setAttribute("aria-label", `${ref} 글로 가기`);
+    b.addEventListener("click", () => {
+      const target = $("fb-threads").querySelector(`[data-post-id="${ref}"]`);   // ref = 숫자4-숫자4 만 (splitReplyMark)
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.classList.add("flash");
+      setTimeout(() => target.classList.remove("flash"), 1600);
+    });
+    return b;
   }
   function replyForm(parent) {
     const f = el("form", "reply-form");
@@ -403,8 +433,29 @@ export function createForum(ctx) {
     return new Date(ts).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
   }
 
+  // 화면이 바뀌면 임시 상태를 모두 풂 (고침3, K 12246)
+  // 원인: editing(고치기 모드)·replyTo·cardOpen 은 createForum 안 변수라 화면을 떠나도 남았고,
+  //       renderList 는 editing 이 있으면 다시 그리지 않아 옛 고치기 칸이 그대로 보였음.
+  //       운영 버튼(#fb-ops)은 index.html 에 고정이라 '한 번 더'(data-armedAt)도 남았음.
+  function resetTransient() {
+    editing = null;
+    replyTo = null; replyDraft = "";
+    cardOpen = false;
+    curById = new Map();
+    for (const b of Array.from($("fb-ops").children)) {
+      if (!b.dataset || !b.dataset.op) continue;
+      if (b.dataset.label) b.textContent = b.dataset.label;
+      delete b.dataset.armedAt;
+    }
+    $("forum-list").replaceChildren();        // 옛 고치기 칸·'한 번 더' 단추가 새 자료 오기 전에 보이지 않게
+    $("fb-threads").replaceChildren();
+    $("fb-card-help").hidden = true;
+    $("fb-op-input").value = "";
+  }
+
   // 주소 → 화면. 처리했으면 true
   function route(hash) {
+    resetTransient();
     if (hash === "" || hash === "#" || hash === "#/") { openHome(); return true; }
     if (hash === "#/f") { openList(); return true; }
     const m = hash.match(/^#\/f\/([^/?#]+)$/);
