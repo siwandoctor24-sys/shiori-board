@@ -544,7 +544,9 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
 .settings-title { font-weight: 600; white-space: nowrap; }
 .settings-summary { flex: 1 1 auto; }
 .settings-summary .card-cell { font-size: 0.8rem; }
-.settings-toggle { margin-left: auto; white-space: nowrap; }
+/* 고침6 (K 12411): 펼치기·접기 = 고침3(48341ce) 작은 글자 단추 모양(테두리·바탕 없음) + 오른쪽 끝 */
+.card-toggle { font: inherit; font-size: 0.8rem; color: var(--muted); background: none; border: 0; padding: 6px 4px 0; cursor: pointer; }
+.settings-head .card-toggle { margin-left: auto; white-space: nowrap; padding: 4px; }
 .settings-body { margin-top: 8px; padding-top: 4px; border-top: 1px dashed var(--line); }
 .settings-sec { font-size: 0.85rem; margin: 8px 0 4px; }
 .settings-body .card-more { margin-top: 6px; padding-top: 0; border-top: 0; }

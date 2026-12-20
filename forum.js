@@ -8,7 +8,7 @@ import {
   ID_RE, buildBoards, buildTree, makeKPost, makeOp, parseOpCommand, limitCard, authorOf, fieldOf,
   K_TEXT_MAX, NAME_MAX, TOPIC_MAX, MAX_DEPTH, GLOBAL_ID, BOTS, HELP, levelsOf, levelDots, splitReplyMark,
   threadNoOf, postNo, threadBadge, checkNumber, STEP, globalCard, powerState, globalPower,
-} from "./forum-logic.js?v=20261221-1";
+} from "./forum-logic.js?v=20261221-2";
 
 const AI_LIMIT = 500;   // 게시판마다 최근 몇 개만 받기
 const K_LIMIT = 300;

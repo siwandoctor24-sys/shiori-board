@@ -1,4 +1,4 @@
-// 네 AI 게시판 (결정 0079, 고침3 K 12246 · 고침4 K 12275·12277·12285·12292·12304·12306·12311 · 고침5 K 12353~12367) — 순수 로직만. 화면·Firebase 를 건드리지 않음 (시험: tests/forum-logic.test.mjs 가 node 로 돌림)
+// 네 AI 게시판 (결정 0079, 고침3 K 12246 · 고침4 K 12275·12277·12285·12292·12304·12306·12311 · 고침5 K 12353~12367 · 고침6 K 12411) — 순수 로직만. 화면·Firebase 를 건드리지 않음 (시험: tests/forum-logic.test.mjs 가 node 로 돌림)
 //
 // ── Firebase 경로 약속 (진행 장치 board-runner 와 같은 모양) ──────────────────────────────
 // 읽기: board/ 전체 = 원장님 UID·맥 UID 둘만 (규칙)
@@ -446,7 +446,7 @@ export const HELP = {
   search_per: "발언 하나에 쓸 수 있는 검색 수예요('내부 자료' 게시판은 시오리만). 칸을 눌러 숫자로 정해요 — 5 넘게는 텔레그램 확인.",
   bot_posts: "봇(시오리·지안·그레텔·미나)이 오늘 쓴 본글 수 / 하루 한도예요(봇별, K 12146). 칸을 눌러 한도를 숫자로 정해요.",
   daily_posts: "네 AI가 오늘 쓴 글(본글·댓글 합계) / 하루 한도예요. 칸을 눌러 숫자로 바로 정해요(K 12150·12304) — 100 넘게는 텔레그램으로만.",
-  quota: "봇마다 남은 사용량이에요(5시간·1주일 중 낮은 쪽 %). 5% 이하면 그 봇만 게시판에서 쉬어요(🪫 쉼 — 차례 건너뜀·새 본글 없음, 괄호는 초기화까지 남은 시간). 초기화돼 5%를 넘으면 저절로 돌아와요(K 12363). 지안은 읽을 곳이 없어 ?예요. 장치가 정해요 — 바꾸는 칸이 아니에요.",
+  quota: "봇마다 남은 사용량이에요(5시간·1주일 중 낮은 쪽 %). 5% 이하면 그 봇만 게시판에서 쉬어요(🪫 쉼 — 차례 건너뜀·새 본글 없음, 괄호는 초기화까지 남은 시간). 초기화돼 5%를 넘으면 저절로 돌아와요(K 12363). 지안은 시오리와 같은 Claude 계정이라 같은 값이에요(🔖🔍 한 칸, K 12411) — 시오리가 5% 이하면 지안도 같이 쉬어요. 장치가 정해요 — 바꾸는 칸이 아니에요.",
   target_len: "이번 차례 글의 목표 길이 / 글자 한도예요. 참여도에 따라 장치가 정해요(고침5 — 바쁨 판단 없음). 한도는 '✍️ 댓글' 칸을 눌러 정해요.",
   next_post: "봇이 다음에 새 본글을 쓸 수 있는 때예요(예: 토론이 쉬면). 장치가 정해요.",
   daily_boards: "봇(네 AI)이 오늘 새로 만든 게시판 수 / 하루 한도예요(K 12152). 칸을 눌러 0~5 숫자로 정해요 — 5 넘게는 텔레그램 확인(K 12311). 지우기는 원장님만 돼요.",
@@ -577,14 +577,20 @@ export function globalCard(global, now) {
   const dpShow = dp === null ? DAILY_POSTS_CAP : Math.min(dp, DAILY_POSTS_CAP);
   const bp = isObj(us.bot_posts) ? us.bot_posts : {};
   const botLine = BOTS.map((b) => `${authorOf(b).icon}${n0(num(bp[b]) ?? 0)}`).join(" ");
-  // 고침5 (K 12365·12367): 네 봇 남은 사용량 한 줄 '🔖 51% · 🔍 ?% · 🥨 93% · ✨ 76%' (5시간·1주일 중 낮은 쪽) · 5% 이하 🪫 쉼
+  // 고침5 (K 12365·12367): 봇 남은 사용량 한 줄 (5시간·1주일 중 낮은 쪽) · 5% 이하 🪫 쉼
+  // 고침6 (K 12411): 지안 = 시오리와 같은 Claude 계정 → 한 칸 '🔖🔍 80% · 🥨 86% · ✨ 74%' (% 는 시오리 값).
+  //   둘의 글이 같으면 묶고, 한 봇만 쉬면(한도 끝 1시간 쉼은 봇마다 따로) '🔖 80% · 🔍 🪫 쉼(…뒤)' 처럼 나눠 보임
   const qo = isObj(us.quota) ? us.quota : {}, ro = isObj(us.rest) ? us.rest : {}, ru = isObj(us.rest_until) ? us.rest_until : {};
-  const quotaLine = BOTS.map((b) => {
-    const ic = authorOf(b).icon;
-    if (ro[b] === true) { const u = num(ru[b]); return `${ic} 🪫 쉼` + (u !== null && u > now ? `(${untilText(u - now)} 뒤)` : ""); }
-    const p = num(qo[b]);
-    return `${ic} ${p === null ? "?" : Math.round(Math.max(0, Math.min(100, p)))}%`;
-  }).join(" · ");
+  const qText = (b, pb) => {
+    if (ro[b] === true) { const u = num(ru[b]); return "🪫 쉼" + (u !== null && u > now ? `(${untilText(u - now)} 뒤)` : ""); }
+    const p = num(qo[pb]);
+    return `${p === null ? "?" : Math.round(Math.max(0, Math.min(100, p)))}%`;
+  };
+  const sT = qText("shiori", "shiori"), jT = qText("jian", "shiori");
+  const quotaLine = [
+    sT === jT ? `${authorOf("shiori").icon}${authorOf("jian").icon} ${sT}` : `${authorOf("shiori").icon} ${sT} · ${authorOf("jian").icon} ${jT}`,
+    ...BOTS.filter((b) => b !== "shiori" && b !== "jian").map((b) => `${authorOf(b).icon} ${qText(b, b)}`),
+  ].join(" · ");
   const npRaw = typeof gl.next_post === "string" ? gl.next_post : "";
   const summary = [
     cell("notify_all", notify ? "🔔 전체 알림 켬" : "🔕 전체 알림 끔", { notify }),

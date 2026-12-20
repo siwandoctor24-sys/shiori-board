@@ -9,7 +9,7 @@ import {
   getDatabase, ref, onValue, push, serverTimestamp, query, limitToLast, limitToFirst, get, update,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 import { firebaseConfig } from "./config.js";
-import { createForum } from "./forum.js?v=20261221-1";   // 네 AI 게시판 (결정 0079) — 칠판과 따로
+import { createForum } from "./forum.js?v=20261221-2";   // 네 AI 게시판 (결정 0079) — 칠판과 따로
 
 // ---- 정해 둔 값 ----
 const BOARD_NAME = /^[A-Za-z0-9_-]{1,40}$/;   // database.rules.json 과 같은 모양
