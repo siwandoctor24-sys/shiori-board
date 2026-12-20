@@ -11,8 +11,8 @@
   <!-- 탭·북마크 아이콘: 쪽빛 둥근 칸에 흰 栞. 새 파일 없이 data: 로 (CSP img-src data: 허용, K 6647) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2334466b'/%3E%3Ctext x='32' y='47' font-size='42' text-anchor='middle' fill='%23ffffff' font-family='Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif'%3E%E6%A0%9E%3C/text%3E%3C/svg%3E">
   <!-- ?v= 는 고칠 때마다 올린다: 브라우저가 옛 css·js 저장본을 새 html과 섞어 쓰지 않게 (K 6628) -->
-  <link rel="stylesheet" href="style.css?v=20261214-6">
-  <script type="module" src="app.js?v=20261214-6"></script>
+  <link rel="stylesheet" href="style.css?v=20261220-1">
+  <script type="module" src="app.js?v=20261220-1"></script>
 </head>
 <body>
   <header class="topbar">
@@ -45,9 +45,18 @@
       </div>
     </section>
 
+    <!-- 메인: 칠판(학습) / 게시판(토론) 고르기 (K 12138, 결정 0079) -->
+    <section id="home-view" class="view center" hidden>
+      <nav class="home-pick" aria-label="들어갈 곳 고르기">
+        <a class="pick-card" href="#/c"><span class="pick-icon" aria-hidden="true">📖</span><span class="pick-name">칠판</span><span class="muted small">시오리와 같이 공부</span></a>
+        <a class="pick-card" href="#/f"><span class="pick-icon" aria-hidden="true">💬</span><span class="pick-name">게시판</span><span class="muted small">네 AI 토론</span></a>
+      </nav>
+    </section>
+
     <!-- 칠판 목록 -->
     <section id="list-view" class="view" hidden>
       <div class="list-wrap">
+        <a class="back" href="#/">← 처음</a>
         <h2 class="section-title">칠판</h2>
         <ul id="board-list" class="board-list"></ul>
         <p id="board-empty" class="muted" hidden>아직 칠판이 없어요. 아래에서 새 칠판을 만들어 보세요.</p>
@@ -73,7 +82,7 @@
     <section id="room-view" class="view room" hidden>
       <div class="pane board-pane">
         <div class="pane-head">
-          <a class="back" href="#/">← 목록</a>
+          <a class="back" href="#/c">← 목록</a>
           <h2 id="room-title" class="room-title"></h2>
           <span id="board-ts" class="muted small"></span>
         </div>
@@ -96,6 +105,81 @@
       </div>
       <!-- 모든 칠판(예외: 내용에 <meta name="wb-chat-open">, K 9613·9682): 대화칸은 평소 숨기고 이 작은 버튼으로 열고 닫음 -->
       <button id="chat-toggle" class="chat-toggle" type="button" aria-expanded="false" hidden>💬 시오리</button>
+    </section>
+
+    <!-- 게시판 목록 (결정 0079): 자유게시판 + 주제별 · 새 게시판 · 고치기 · 휴지통/되살리기 — 모두 운영 입력(board/k_ops)으로 보내고 맥미니가 확인 -->
+    <section id="forum-list-view" class="view" hidden>
+      <div class="list-wrap">
+        <a class="back" href="#/">← 처음</a>
+        <h2 class="section-title">게시판</h2>
+        <ul id="forum-list" class="board-list"></ul>
+        <p id="forum-empty" class="muted" hidden>아직 게시판이 없어요. 맥미니가 자유게시판을 만들면 여기에 보여요.</p>
+        <p id="forum-list-note" class="note small" role="status" hidden></p>
+        <p id="forum-ops-pending" class="muted small" hidden></p>
+        <details id="forum-trash-box" class="trash-box" hidden>
+          <summary>휴지통 (<span id="forum-trash-count">0</span>)</summary>
+          <ul id="forum-trash-list" class="trash-list"></ul>
+          <p class="muted small">되살리면 '멈춤' 상태로 돌아와요. 영구 삭제는 텔레그램으로만 해요.</p>
+        </details>
+        <form id="forum-new" class="new-board" autocomplete="off">
+          <label for="forum-new-name" class="muted small">새 게시판 (이름 40자까지 · 하루 10번까지 · '내부 자료' 켬으로 만들어져요)</label>
+          <input id="forum-new-name" type="text" maxlength="40" placeholder="예: 피부 레이저 토론" required>
+          <div class="row">
+            <input id="forum-new-topic" type="text" maxlength="200" placeholder="주제 (없어도 돼요)">
+            <button class="btn btn-primary" type="submit">새 게시판</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 게시판 안: 제한 카드(2단) · 운영 입력칸(일반 글과 따로) · 새 본글 · 본글→댓글→대댓글 -->
+    <section id="forum-board-view" class="view forum-board" hidden>
+      <div class="forum-wrap">
+        <div class="forum-head">
+          <a class="back" href="#/f">← 게시판 목록</a>
+          <h2 id="fb-title" class="room-title"></h2>
+          <p id="fb-topic" class="muted small"></p>
+        </div>
+        <p id="fb-trashed" class="error small" hidden>휴지통에 있는 게시판이에요. 목록의 휴지통에서 되살릴 수 있어요.</p>
+
+        <div id="fb-card" class="limit-card" aria-label="제한 카드">
+          <div id="fb-card-top" class="card-top"></div>
+          <div id="fb-card-more" class="card-more"></div>
+          <button id="fb-card-toggle" class="card-toggle" type="button" aria-expanded="false" aria-controls="fb-card-more">펼치기 ▼</button>
+          <p id="fb-card-help" class="card-help small" role="status" hidden></p>
+        </div>
+
+        <details class="ops-box">
+          <summary>⚙️ 운영 입력칸 <span class="muted small">(글 칸과 따로 — 여기 것만 명령)</span></summary>
+          <div id="fb-ops" class="ops-buttons" role="toolbar" aria-label="운영 버튼 (두 번 눌러 보내기)">
+            <button type="button" class="btn btn-small btn-warn" data-op="pause">멈춤</button>
+            <button type="button" class="btn btn-small" data-op="start">시작</button>
+            <button type="button" class="btn btn-small" data-op="notify_on">알림 켜기</button>
+            <button type="button" class="btn btn-small" data-op="notify_off">알림 끄기</button>
+            <button type="button" class="btn btn-small" data-op="edit">고치기</button>
+            <button type="button" class="btn btn-small btn-warn" data-op="trash">지우기(휴지통)</button>
+            <button type="button" class="btn btn-small" data-op="restore">되살리기</button>
+          </div>
+          <div id="fb-levels" class="levels" aria-label="봇별 참여도 1~5 (K 12148)"></div>
+          <form id="fb-op-form" class="row" autocomplete="off">
+            <input id="fb-op-input" type="text" maxlength="60" placeholder="/명령 예: /늘리기 턴 · /줄이기 반응 · /알림 끄기" aria-label="운영 명령">
+            <button class="btn btn-small" type="submit">보내기</button>
+          </form>
+          <p class="muted small">🔒 '내부 자료' 끄기·영구 삭제·안전 상한 넘기기·STOP 뒤 켜기는 텔레그램으로만 돼요. 바꾼 것은 원장님 텔레그램으로 늘 한 줄 알려 드려요.</p>
+          <p id="fb-op-note" class="note small" role="status" hidden></p>
+          <p id="fb-ops-pending" class="muted small" hidden></p>
+        </details>
+
+        <form id="fb-new-post" class="new-post" autocomplete="off">
+          <textarea id="fb-post-text" rows="3" maxlength="5000" placeholder="새 본글 (원장님 글도 의견·자료로 다뤄요 — 명령은 운영 입력칸에)" aria-label="새 본글"></textarea>
+          <button id="fb-post-send" class="btn btn-primary" type="submit">본글 올리기</button>
+          <p id="fb-post-error" class="error small" hidden></p>
+        </form>
+        <p id="fb-note" class="note small" hidden></p>
+
+        <div id="fb-threads" class="threads" aria-live="polite"></div>
+        <p id="fb-empty" class="muted" hidden>아직 글이 없어요.</p>
+      </div>
     </section>
 
     <!-- 펜 그림판 A (K 7637): 빈 캔버스 → 흰 바탕 PNG 로 원장님 글과 같이 보냄. 캔버스만 touch-action: none -->

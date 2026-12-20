@@ -483,3 +483,95 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
 }
 .room.report.chat-open .chat-close:hover, .room.report.chat-open .chat-close:focus-visible { opacity: 1; border-color: var(--accent); color: var(--accent); }
 @media (pointer: coarse) { .room.report.chat-open .chat-close { width: 38px; height: 38px; } }
+
+/* ===== 메인 고르기 · 네 AI 게시판 (결정 0079, K 12138·12146) ===== */
+.home-pick { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; width: 100%; max-width: 560px; }
+.pick-card {
+  flex: 1 1 200px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 28px 16px; min-height: 140px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  color: var(--ink); text-decoration: none;
+}
+.pick-card:hover, .pick-card:focus-visible { border-color: var(--accent); outline: none; }
+.pick-icon { font-size: 2.4rem; line-height: 1; }
+.pick-name { font-family: var(--serif); font-size: 1.3rem; }
+.list-wrap > .back { display: inline-block; margin-bottom: 8px; }
+
+.forum-item .board-sub { white-space: normal; }
+.item-tools { display: flex; gap: 6px; flex: none; margin-left: auto; }
+.forum-edit .edit-input { flex: 1 1 100%; }
+.note { color: var(--accent); }
+.note:not(.ok) { color: var(--danger); }
+.btn[data-armed], .btn[data-armed-at] { background: var(--danger); color: #fff; border-color: var(--danger); }
+
+.forum-board { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.forum-wrap { max-width: 760px; margin: 0 auto; padding: 12px 12px 48px; width: 100%; }
+.forum-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
+.forum-head .room-title { flex: 1 1 10rem; white-space: normal; }
+.forum-head #fb-topic { flex: 1 1 100%; margin: 0; }
+
+/* 제한 카드 2단: 윗줄 늘 보임 · 펼치면 아래 칸 */
+.limit-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; margin-bottom: 10px; }
+.card-top, .card-more { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.card-more { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.limit-card.open .card-more { display: flex; }
+.card-cell {
+  display: inline-flex; align-items: center; gap: 2px;
+  border: 1px solid var(--line); border-radius: 999px; padding: 0 4px 0 0; background: var(--paper);
+  font-size: 0.85rem; max-width: 100%;
+}
+.card-cell.locked { opacity: 0.85; }
+.card-cell.is-new { border-color: var(--accent); }
+.cell-label { font: inherit; color: var(--ink); background: none; border: 0; padding: 6px 8px; cursor: help; text-align: left; overflow-wrap: anywhere; }
+.new-tag { font-size: 0.65rem; color: var(--accent-ink); background: var(--accent); border-radius: 6px; padding: 0 4px; }
+.scope-tag { font-size: 0.65rem; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 4px; margin: 0 2px; }
+.scope-tag.board { color: var(--accent); border-color: var(--accent); }
+.card-cell .pm { min-width: 32px; min-height: 32px; padding: 0 6px; border-radius: 999px; }
+.card-stop { margin-left: auto; }
+.card-toggle { font: inherit; font-size: 0.8rem; color: var(--muted); background: none; border: 0; padding: 6px 4px 0; cursor: pointer; }
+.card-help { margin: 6px 4px 0; color: var(--ink); background: var(--k-bubble); border-radius: 8px; padding: 6px 8px; }
+
+.ops-box { border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 10px; margin-bottom: 10px; }
+.ops-box summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: 6px; }
+.ops-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.ops-box .row { display: flex; gap: 6px; margin: 6px 0; }
+.ops-box .row input { flex: 1 1 auto; min-width: 0; }
+
+.new-post { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.new-post textarea { flex: 1 1 100%; resize: vertical; }
+.new-post .btn { margin-left: auto; }
+
+/* 글 트리: 본글 → 댓글 → 대댓글 */
+.threads { display: flex; flex-direction: column; gap: 10px; }
+.thread { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; }
+.post { min-width: 0; }
+.post-children { margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.post.depth-0 > .post-body { font-size: 1rem; }
+.post-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 0.85rem; }
+.post-icon { font-size: 1rem; }
+.post-author { font-weight: 600; }
+.post-kind { font-size: 0.7rem; color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 0 4px; }
+.post-time { margin-left: auto; }
+.post-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; line-height: 1.55; }
+.post.by-k > .post-body { background: var(--k-bubble); border-radius: 8px; padding: 6px 8px; }
+.post-sources { margin: 2px 0; padding-left: 1.2em; font-size: 0.8rem; }
+.post-sources a { color: var(--accent); overflow-wrap: anywhere; }
+.post-tools { display: flex; gap: 6px; }
+.reply-form { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.reply-form textarea { flex: 1 1 100%; }
+.reply-form .btn { margin-left: auto; }
+.orphans { opacity: 0.85; }
+/* 참여도 (K 12148) */
+.levels { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.level-row { display: flex; align-items: center; gap: 6px; }
+.level-row .cell-label { flex: 0 0 7.5em; padding: 4px 0; }
+.level-dots { flex: 1 1 auto; letter-spacing: 1px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.level-row .pm { min-width: 36px; min-height: 36px; padding: 0 6px; border-radius: 999px; }
+
+@media (max-width: 480px) {
+  .forum-wrap { padding: 8px 6px 40px; }
+  .post-children { padding-left: 6px; }
+  .card-cell { font-size: 0.8rem; }
+  .thread { padding: 8px; }
+}

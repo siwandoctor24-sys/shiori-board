@@ -9,6 +9,7 @@ import {
   getDatabase, ref, onValue, push, serverTimestamp, query, limitToLast, limitToFirst, get, update,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 import { firebaseConfig } from "./config.js";
+import { createForum } from "./forum.js?v=20261220-1";   // 네 AI 게시판 (결정 0079) — 칠판과 따로
 
 // ---- 정해 둔 값 ----
 const BOARD_NAME = /^[A-Za-z0-9_-]{1,40}$/;   // database.rules.json 과 같은 모양
@@ -25,7 +26,7 @@ const STATUS_TEXT = {
 
 // ---- 화면 요소 ----
 const $ = (id) => document.getElementById(id);
-const views = ["notice-view", "login-view", "denied-view", "list-view", "room-view"];
+const views = ["notice-view", "login-view", "denied-view", "home-view", "list-view", "room-view", "forum-list-view", "forum-board-view"];
 const COARSE = window.matchMedia("(pointer: coarse)");   // 손가락 화면(폰·태블릿) (K 6721·6724)
 function show(viewId) {
   for (const v of views) $(v).hidden = (v !== viewId);
@@ -69,6 +70,13 @@ const auth = getAuth(app);
 const db = getDatabase(app);
 const provider = new GoogleAuthProvider();
 provider.setCustomParameters({ prompt: "select_account" });
+// 게시판 화면은 function 선언(show·isDenied·onReadError)과 viewUnsubs 를 함께 씀 — 칠판 동작은 그대로
+const forum = createForum({
+  db, $, show, isDenied,
+  getUser: () => currentUser,
+  addUnsub: (u) => { viewUnsubs.push(u); },
+  onReadError: (e) => onReadError(e),
+});
 
 let currentUser = null;
 let statusUnsub = null;
@@ -170,16 +178,22 @@ function watchStatus() {
   }, onReadError);
 }
 
-// ---- 주소(#/ 또는 #/b/이름) 따라 화면 ----
+// ---- 주소 따라 화면 (K 12138) ----
+// #/ = 고르기 [📖 칠판] [💬 게시판] · #/c = 칠판 목록 · #/b/이름 = 칠판 방 · #/f = 게시판 목록 · #/f/번호 = 게시판
 function route() {
   stopView();
-  const m = location.hash.match(/^#\/b\/([^/?#]+)$/);
+  const h = location.hash;
+  const m = h.match(/^#\/b\/([^/?#]+)$/);
   if (m) {
     let name = "";
     try { name = decodeURIComponent(m[1]); } catch (_) { name = ""; }
     if (BOARD_NAME.test(name)) { openRoom(name); return; }
+    openList();
+    return;
   }
-  openList();
+  if (h === "#/c") { openList(); return; }
+  if (forum.route(h)) return;
+  show("home-view");
 }
 
 // ---- 칠판 목록 ----
