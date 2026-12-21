@@ -8,7 +8,8 @@ import {
   ID_RE, buildBoards, buildTree, makeKPost, makeOp, parseOpCommand, limitCard, authorOf, fieldOf,
   K_TEXT_MAX, NAME_MAX, TOPIC_MAX, MAX_DEPTH, GLOBAL_ID, BOTS, HELP, levelsOf, levelDots, splitReplyMark,
   threadNoOf, postNo, threadBadge, checkNumber, STEP, globalCard, powerState, globalPower,
-} from "./forum-logic.js?v=20261221-2";
+  boardChip, boardMeta,
+} from "./forum-logic.js?v=20261221-3";
 
 const AI_LIMIT = 500;   // 게시판마다 최근 몇 개만 받기
 const K_LIMIT = 300;
@@ -116,6 +117,7 @@ export function createForum(ctx) {
     const ul = $("forum-list");
     ul.replaceChildren();
     for (const it of live) ul.append(listRow(it));
+    $("forum-count").textContent = `(${live.length})`;   // 고침7: '📋 게시판 목록 (n)'
     $("forum-empty").hidden = live.length > 0;
     $("forum-trash-box").hidden = trash.length === 0;
     $("forum-trash-count").textContent = String(trash.length);
@@ -129,7 +131,7 @@ export function createForum(ctx) {
     }
   }
   function listRow(it) {
-    const li = el("li", "board-item forum-item");
+    const li = el("li", "board-item forum-item board-card");   // 고침7 (K 12458): 누르는 카드 (카드 어디를 눌러도 열림 — CSS 로 링크를 카드 전체에 폄)
     if (editing === it.id) {
       const f = el("form", "edit-row forum-edit");
       const name = el("input", "edit-input");
@@ -156,16 +158,23 @@ export function createForum(ctx) {
     }
     const a = el("a", "board-link");
     a.href = "#/f/" + encodeURIComponent(it.id);
-    a.append(el("span", "board-name", (it.free ? "📌 " : "") + it.name));
+    // 고침7 (K 12458): 첫 줄 = 이름(크게) + 상태 칩(🟢 토론 중 · ⚪ 쉬는 중 · ⏸ 멈춤 · 🛑 전체 중지 · ✔ 끝남)
+    const line1 = el("span", "board-line1");
+    const chip = boardChip(it.phase);
+    line1.append(el("span", "board-name", (it.free ? "📌 " : "") + it.name), el("span", "phase-chip ph-" + chip.cls, chip.text));
+    a.append(line1);
+    a.append(el("span", "small board-meta", boardMeta(it)));       // 본글 3개 · 🔄 1개 진행 중 (있는 자료로만)
     const sub = [];
     if (it.creator) { const c = authorOf(it.creator); sub.push(`${c.icon}${c.name} 만듦`); }   // 만든 이 (K 12152)
-    if (it.topic) { const ch = Array.from(it.topic); sub.push("📜 " + (ch.length > 60 ? ch.slice(0, 60).join("") + "…" : it.topic)); }   // 성격 500자 — 목록엔 앞 60자만 (고침4)
     sub.push(it.internal ? "🔒 내부 자료" : "🌐 공개 자료");
-    sub.push(it.phase === "running" ? "진행 중" : it.phase === "paused" ? "멈춤" : it.phase === "done" ? "끝남" : "쉬는 중");
+    if (it.topic) { const ch = Array.from(it.topic); sub.push("📜 " + (ch.length > 60 ? ch.slice(0, 60).join("") + "…" : it.topic)); }   // 성격 500자 — 목록엔 앞 60자만 (고침4)
     a.append(el("span", "muted small board-sub", sub.join(" · ")));
+    a.setAttribute("aria-label", `${it.name} 게시판 열기 — ${chip.text}`);
     const tools = el("div", "item-tools");
-    tools.append(btn("고치기", "", () => { editing = it.id; renderList(true); }, "이름·게시판 성격 고치기"));
-    if (!it.free) tools.append(confirmBtn("휴지통", "btn-warn", () => sendOp("trash", it.id, {}, "forum-list-note"), "휴지통으로 (토론을 멈추고 숨겨요)"));
+    // 고침7: '고치기'는 작은 ⚙️ 단추 · '휴지통'은 🗑 (두 번 누르기 그대로)
+    const ed = btn("⚙️", "icon-only", () => { editing = it.id; renderList(true); }, "이름·게시판 성격 고치기");
+    tools.append(ed);
+    if (!it.free) tools.append(confirmBtn("🗑", "btn-warn icon-only", () => sendOp("trash", it.id, {}, "forum-list-note"), "휴지통으로 (두 번 누르기 — 토론을 멈추고 숨겨요)"));
     li.append(a, tools);
     return li;
   }
@@ -174,9 +183,18 @@ export function createForum(ctx) {
     const name = $("forum-new-name").value;
     const topic = $("forum-new-topic").value;
     sendOp("create", "", { name, topic }, "forum-list-note").then((sent) => {
-      if (sent) { $("forum-new-name").value = ""; $("forum-new-topic").value = ""; }
+      if (sent) { $("forum-new-name").value = ""; $("forum-new-topic").value = ""; newBoxOpen(false); }
     });
   });
+  // 고침7 (K 12458): 새 게시판 칸은 '＋ 새 게시판 만들기' 단추 하나로 접어 둠 — 누르면 펼침, [닫기]·보낸 뒤·화면 바뀌면 접힘(쓰던 글은 남김)
+  function newBoxOpen(on) {
+    $("forum-new").hidden = !on;
+    $("forum-new-open").hidden = on;
+    $("forum-new-open").setAttribute("aria-expanded", on ? "true" : "false");
+    if (on) setTimeout(() => $("forum-new-name").focus(), 0);
+  }
+  $("forum-new-open").addEventListener("click", (e) => { e.preventDefault(); newBoxOpen(true); });
+  $("forum-new-close").addEventListener("click", (e) => { e.preventDefault(); newBoxOpen(false); });
 
   // ── 게시판 안 (#/f/<board_id>) ──
   let cur = null;            // 지금 게시판 id
@@ -548,8 +566,10 @@ export function createForum(ctx) {
     else head.append(el("span", `post-kind kind-${depth}`, depth === 1 ? "댓글" : "대댓글"));
     const no = n.orphan ? "" : postNo(n);
     if (depth === 0 && no) head.append(...threadHead(no));
+    // 고침7 (K 12458): 본글 머리줄에 '💬 n' (이 본글 아래 댓글·대댓글 수) — 접지 않아도 얼마나 오갔는지 한눈에
+    if (depth === 0 && !n.orphan) { const c = countKids(n); const rc = el("span", "reply-count", `💬 ${c}`); rc.title = `댓글·대댓글 ${c}개`; head.append(rc); }
     head.append(el("span", "muted small post-time", timeText(n.ts)));
-    if (n.pass) head.append(el("span", "muted small", "[패스]"));
+    if (n.pass) { head.append(el("span", "pass-tag", "⏭ 패스")); art.classList.add("is-pass"); }   // 고침7: 답이 달려 남은 패스 글 = 회색 칩·흐리게
     if (no) head.append(noButton(no, art));
     const mark = splitReplyMark(n.body);
     art.append(head);
@@ -586,6 +606,11 @@ export function createForum(ctx) {
       art.append(kids);
     }
     return art;
+  }
+  function countKids(n) {
+    let c = 0;
+    for (const k of n.children || []) c += 1 + countKids(k);
+    return c;
   }
   // '↳ 0002-0002' → 작은 표 "↳ 🔖시오리 글에 답 · 0002-0002" (누르면 그 글로 이동)
   function replyRef(ref) {
@@ -658,6 +683,7 @@ export function createForum(ctx) {
       delete b.dataset.armedAt;
     }
     $("forum-list").replaceChildren();        // 옛 고치기 칸·'한 번 더' 단추가 새 자료 오기 전에 보이지 않게
+    newBoxOpen(false);                        // 고침7: 새 게시판 칸 접기
     $("fb-threads").replaceChildren();
     $("fb-op-input").value = "";
     // 고침4 (K 12285·12304·12311): 두 설정 판 모두 접힘·팝업·'보내는 중' 풀기

@@ -1,4 +1,4 @@
-// 네 AI 게시판 (결정 0079, 고침3 K 12246 · 고침4 K 12275·12277·12285·12292·12304·12306·12311 · 고침5 K 12353~12367 · 고침6 K 12411) — 순수 로직만. 화면·Firebase 를 건드리지 않음 (시험: tests/forum-logic.test.mjs 가 node 로 돌림)
+// 네 AI 게시판 (결정 0079, 고침3 K 12246 · 고침4 K 12275·12277·12285·12292·12304·12306·12311 · 고침5 K 12353~12367 · 고침6 K 12411 · 고침7 K 12458) — 순수 로직만. 화면·Firebase 를 건드리지 않음 (시험: tests/forum-logic.test.mjs 가 node 로 돌림)
 //
 // ── Firebase 경로 약속 (진행 장치 board-runner 와 같은 모양) ──────────────────────────────
 // 읽기: board/ 전체 = 원장님 UID·맥 UID 둘만 (규칙)
@@ -144,6 +144,8 @@ export function buildBoards(stateAll) {
       created: num(v.created) || 0,
       creator: Object.prototype.hasOwnProperty.call(AUTHORS, v.creator) && v.creator !== "system" ? v.creator : "",   // K 12152
       trashedAt: num(v.trashed_at) || 0,
+      notify: v.notify !== false,              // 고침7: 목록 카드 '🔕 알림 끔' 표시
+      ...threadCounts(v),                      // 고침7 (K 12458): 목록 카드 본글 수·진행 중 수 (usage.t0003 표에서)
     };
     (v.trashed === true ? trash : live).push(it);
   }
@@ -151,6 +153,38 @@ export function buildBoards(stateAll) {
   live.sort((a, b) => (Number(b.free) - Number(a.free)) || (a.created - b.created) || byId(a, b));
   trash.sort((a, b) => (b.trashedAt - a.trashedAt) || byId(a, b));
   return { live, trash };
+}
+
+// ── 고침7 (K 12458): 목록 카드 — 상태 칩·본글 수 ──
+// 본글 수 = board/state/<id>.usage 의 본글 진행 표(t0003 …) 수. 진행 장치는 최근 본글 THREADS_MAX(40)개만 올림 → 40 이면 '40+'.
+// 마지막 글 시각은 board/state 에 없음(ts 는 상태를 올린 때) → 목록에 쓰지 않음
+export const THREADS_MAX = 40;
+export function threadCounts(v) {
+  const us = isObj(v) && isObj(v.usage) ? v.usage : {};
+  let threads = 0, running = 0;
+  for (const k of Object.keys(us)) {
+    if (!/^t[0-9]{4}$/.test(k) || !isObj(us[k]) || !Object.prototype.hasOwnProperty.call(TH_TEXT, us[k].s)) continue;
+    threads++;
+    if (us[k].s === "run" || us[k].s === "sum") running++;
+  }
+  return { threads, running };
+}
+const BOARD_CHIP = {
+  running: ["run", "🟢 토론 중"], idle: ["idle", "⚪ 쉬는 중"], paused: ["paused", "⏸ 멈춤"],
+  stopped: ["stopped", "🛑 전체 중지"], done: ["done", "✔ 끝남"],
+};
+export function boardChip(phase) {
+  const c = Object.prototype.hasOwnProperty.call(BOARD_CHIP, phase) ? BOARD_CHIP[phase] : BOARD_CHIP.idle;
+  return { cls: c[0], text: c[1] };
+}
+// 목록 카드 둘째 줄: '본글 3개 · 🔄 1개 진행 중' / '아직 본글 없음' (+ 알림 끔이면 '🔕 알림 끔')
+export function boardMeta(it) {
+  const out = [];
+  const n = it && Number.isInteger(it.threads) ? it.threads : 0;
+  out.push(n > 0 ? `본글 ${n >= THREADS_MAX ? THREADS_MAX + "+" : n}개` : "아직 본글 없음");
+  if (it && it.running > 0) out.push(`🔄 ${it.running}개 진행 중`);
+  if (it && it.notify === false) out.push("🔕 알림 끔");
+  return out.join(" · ");
 }
 
 // ── 링크 ── http/https 만, 계정 정보·비밀값 모양이 든 주소는 그리지 않음
@@ -594,7 +628,8 @@ export function globalCard(global, now) {
   const npRaw = typeof gl.next_post === "string" ? gl.next_post : "";
   const summary = [
     cell("notify_all", notify ? "🔔 전체 알림 켬" : "🔕 전체 알림 끔", { notify }),
-    cell("usage", `오늘 📞 ${calls}/${n0(dc)} · 📝 ${posts}/${n0(dpShow)} · 🆕 ${boards}/${n0(db)}`),
+    // 고침7 (K 12458): 숫자 칩에 무엇인지 짧은 글 — 처음 봐도 알게
+    cell("usage", `오늘 📞 호출 ${calls}/${n0(dc)} · 📝 글 ${posts}/${n0(dpShow)} · 🆕 새 게시판 ${boards}/${n0(db)}`),
   ];
   const top = [
     cell("daily_calls", `📞 오늘 호출 ${calls}/${n0(dc)}`, { value: dc }),

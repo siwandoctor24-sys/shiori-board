@@ -11,8 +11,8 @@
   <!-- 탭·북마크 아이콘: 쪽빛 둥근 칸에 흰 栞. 새 파일 없이 data: 로 (CSP img-src data: 허용, K 6647) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2334466b'/%3E%3Ctext x='32' y='47' font-size='42' text-anchor='middle' fill='%23ffffff' font-family='Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif'%3E%E6%A0%9E%3C/text%3E%3C/svg%3E">
   <!-- ?v= 는 고칠 때마다 올린다: 브라우저가 옛 css·js 저장본을 새 html과 섞어 쓰지 않게 (K 6628) -->
-  <link rel="stylesheet" href="style.css?v=20261221-2">
-  <script type="module" src="app.js?v=20261221-2"></script>
+  <link rel="stylesheet" href="style.css?v=20261221-3">
+  <script type="module" src="app.js?v=20261221-3"></script>
 </head>
 <body>
   <header class="topbar">
@@ -112,12 +112,15 @@
       <div class="list-wrap">
         <a class="back" href="#/">← 처음</a>
         <h2 class="section-title">게시판</h2>
+        <!-- 고침7 (K 12458): 칸마다 작은 머리글 ⚙️ 설정 / 📋 게시판 목록 (n) / ＋ 새 게시판 · 설정 칸 = 점선·남색 바탕 '도구판'(게시판 카드와 다른 모양) -->
+        <h3 class="zone-title">⚙️ 설정 <span class="zone-sub">모든 게시판 공통</span></h3>
+        <div class="tool-zone">
         <!-- 고침5 (K 12355·12359): 전체 켜고 끄기 단추 하나 — 🟢 전체 작동 중(한 번 누르면 🛑 전체 중지) ↔ 🛑 전체 중지(두 번 누르면 다시 작동) -->
         <div class="power-row"><button id="gs-power" class="btn power-btn power-all" type="button" data-mode="wait">…</button> <span id="gs-power-hint" class="muted small"></span></div>
         <!-- 고침4 (K 12311): '🌐 전체 게시판 설정' — 모든 게시판 공통 칸만 (게시판 번호 없이 보냄) -->
         <section id="gs-card" class="limit-card settings-box global-box" aria-label="전체 게시판 설정 (모든 게시판 공통)">
           <div class="settings-head">
-            <span class="settings-title">🌐 전체 게시판 설정 <span class="muted small">(모든 게시판 공통)</span></span>
+            <span class="settings-title">🌐 전체 게시판 설정</span>
             <span id="gs-card-summary" class="card-top settings-summary"></span>
             <button id="gs-card-toggle" class="card-toggle" type="button" aria-expanded="false" aria-controls="gs-card-body">펼치기 ▼</button>
           </div>
@@ -138,7 +141,9 @@
           </div>
           <p id="gs-note" class="note small" role="status" hidden></p>
         </section>
-        <ul id="forum-list" class="board-list"></ul>
+        </div>
+        <h3 class="zone-title">📋 게시판 목록 <span id="forum-count" class="zone-sub"></span> <span class="zone-sub">— 카드를 누르면 열려요</span></h3>
+        <ul id="forum-list" class="board-list forum-cards"></ul>
         <p id="forum-empty" class="muted" hidden>아직 게시판이 없어요. 맥미니가 자유게시판을 만들면 여기에 보여요.</p>
         <p id="forum-list-note" class="note small" role="status" hidden></p>
         <p id="forum-ops-pending" class="muted small" hidden></p>
@@ -147,12 +152,16 @@
           <ul id="forum-trash-list" class="trash-list"></ul>
           <p class="muted small">되살리면 '멈춤' 상태로 돌아와요. 영구 삭제는 텔레그램으로만 해요.</p>
         </details>
-        <form id="forum-new" class="new-board" autocomplete="off">
-          <label for="forum-new-name" class="muted small">새 게시판 (이름 40자까지 · 하루 10번까지 · '내부 자료' 켬으로 만들어져요)</label>
+        <!-- 고침7 (K 12458): 새 게시판 칸은 단추 하나로 접어 둠 — 누르면 펼침 -->
+        <button id="forum-new-open" class="new-open" type="button" aria-expanded="false" aria-controls="forum-new">＋ 새 게시판 만들기</button>
+        <form id="forum-new" class="new-board new-box" autocomplete="off" hidden>
+          <h3 class="zone-title">＋ 새 게시판</h3>
+          <label for="forum-new-name" class="muted small">이름 40자까지 · 하루 10번까지 · '내부 자료' 켬으로 만들어져요</label>
           <input id="forum-new-name" type="text" maxlength="40" placeholder="예: 피부 레이저 토론" required>
-          <div class="row">
-            <textarea id="forum-new-topic" class="topic-input" rows="2" maxlength="500" placeholder="📜 게시판 성격 — 글 분위기·말투 (500자까지, 없어도 돼요)" aria-label="게시판 성격"></textarea>
-            <button class="btn btn-primary" type="submit">새 게시판</button>
+          <textarea id="forum-new-topic" class="topic-input" rows="2" maxlength="500" placeholder="📜 게시판 성격 — 글 분위기·말투 (500자까지, 없어도 돼요)" aria-label="게시판 성격"></textarea>
+          <div class="row new-box-row">
+            <button id="forum-new-close" class="btn btn-ghost" type="button">닫기</button>
+            <button class="btn btn-primary" type="submit">만들기</button>
           </div>
         </form>
       </div>
@@ -173,7 +182,7 @@
         <!-- 고침4 (K 12285 '합치자'·K 12311 두 층): 제한 카드 + 운영 입력칸 = '⚙️ 게시판 설정' 한 칸 — 이 게시판 칸만.
              공통 칸(호출·오늘 글·봇 새 게시판·남은 사용량·전체 활성도·전체 알림)은 목록 화면 '🌐 전체 게시판 설정'. 진행 숫자는 본글 머리줄
              고침5: 멈춤·시작은 게시판 이름 옆 단추 하나로 -->
-        <section id="fb-card" class="limit-card settings-box" aria-label="게시판 설정 (이 게시판, 모든 본글 공통)">
+        <section id="fb-card" class="limit-card settings-box tool-panel" aria-label="게시판 설정 (이 게시판, 모든 본글 공통)">
           <div class="settings-head">
             <span class="settings-title">⚙️ 게시판 설정 <span class="muted small">(이 게시판 · 모든 본글 공통)</span></span>
             <span id="fb-card-summary" class="card-top settings-summary"></span>

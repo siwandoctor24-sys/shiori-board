@@ -646,3 +646,65 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
   .post.depth-1 { padding-left: 7px; }
   .post.depth-2 { padding: 4px 6px 4px 7px; }
 }
+
+/* ===== 고침7 (K 12458): 칸마다 작은 머리글 · 설정 = 점선·남색 '도구판' · 게시판 목록 = 누르는 카드 · 새 게시판 접기 ===== */
+:root {
+  --ok: #2e7d32;
+  --warn: #9a5b00;
+  --tool-bg: color-mix(in srgb, var(--accent) 9%, var(--paper));
+  --tool-line: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ok: #81c784; --warn: #f0b45a; --tool-bg: color-mix(in srgb, var(--accent) 13%, var(--paper)); }
+}
+/* 칸 머리글: 작은 회색 글자 (⚙️ 설정 / 📋 게시판 목록 (n) / ＋ 새 게시판) */
+.zone-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin: 18px 2px 6px; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.02em; color: var(--muted); }
+.zone-sub { font-weight: 400; font-size: 0.75rem; }
+.list-wrap > .section-title + .zone-title { margin-top: 4px; }
+/* 설정 = 도구판: 옅은 남색 바탕 + 점선 테두리 + 작은 글자 (게시판 카드의 흰·회색 실선 카드와 다른 모양) */
+.tool-zone, .tool-panel { background: var(--tool-bg); border: 1px dashed var(--tool-line); border-radius: 10px; font-size: 0.9rem; }
+.tool-zone { padding: 8px 10px; }
+.tool-zone .power-row { margin: 0 0 6px; }
+.tool-zone .global-box { margin: 0; padding: 0; background: none; border: 0; border-radius: 0; }
+.tool-zone .settings-title, .tool-panel .settings-title { font-size: 0.85rem; color: var(--accent); }
+.tool-zone .settings-body, .tool-panel .settings-body { border-top-color: var(--tool-line); }
+/* 게시판 목록 = 누르는 카드: 링크를 카드 전체로 폄(::after) · ⚙️ 🗑 단추만 그 위에 */
+.board-list.forum-cards { border-top: 0; display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.board-card {
+  position: relative; align-items: flex-start;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 2px 4px 2px 12px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.board-card:hover, .board-card:focus-within { border-color: var(--accent); }
+.board-card:active { background: color-mix(in srgb, var(--accent) 6%, var(--card)); }
+.board-card .board-link { gap: 3px; padding: 10px 0; }
+.board-card .board-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.board-card .board-link:focus-visible { outline: none; }
+.board-card:has(.board-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.board-line1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.board-card .board-name { font-size: 1.1rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.board-card .board-link:hover .board-name { color: var(--accent); }
+.board-meta { color: var(--ink); line-height: 1.35; }
+.board-card .board-sub { line-height: 1.35; }
+.phase-chip { font-size: 0.72rem; line-height: 1.6; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); white-space: nowrap; }
+.phase-chip.ph-run { color: var(--ok); border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.phase-chip.ph-paused { color: var(--warn); border-color: var(--warn); }
+.phase-chip.ph-stopped { color: var(--danger); border-color: var(--danger); }
+.board-card .item-tools { position: relative; z-index: 1; align-self: flex-start; gap: 0; padding-top: 4px; }
+.board-card .icon-only { min-width: 40px; min-height: 40px; padding: 0 8px; font-size: 1rem; line-height: 1; background: transparent; border-color: transparent; opacity: 0.7; }
+.board-card .icon-only:hover, .board-card .icon-only:focus-visible { opacity: 1; border-color: var(--line); }
+.board-card .icon-only[data-armed] { opacity: 1; font-size: 0.8rem; background: var(--danger); border-color: var(--danger); color: #fff; }
+.board-card .forum-edit { padding: 8px 8px 8px 0; }
+/* 새 게시판: 평소엔 점선 단추 하나, 누르면 칸 */
+.new-open { display: block; width: 100%; margin: 4px 0 24px; padding: 12px; font: inherit; font-size: 0.95rem; color: var(--accent);
+  background: transparent; border: 1px dashed var(--line); border-radius: var(--radius); cursor: pointer; }
+.new-open:hover, .new-open:focus-visible { border-color: var(--accent); outline: none; }
+.new-box { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 24px; padding: 4px 12px 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.new-box .zone-title { margin: 8px 0 0; }
+.new-box .topic-input { width: 100%; }
+.new-box .new-box-row { justify-content: flex-end; margin-top: 2px; }
+/* 게시판 안: 본글 머리 '💬 n' · 남은 패스 글은 회색 칩 + 흐리게 */
+.reply-count { font-size: 0.72rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; white-space: nowrap; }
+.pass-tag { font-size: 0.7rem; color: var(--muted); background: var(--line); border-radius: 6px; padding: 0 5px; }
+.post.is-pass > .post-body { opacity: 0.6; font-style: italic; }
