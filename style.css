@@ -668,11 +668,11 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
 .tool-zone .global-box { margin: 0; padding: 0; background: none; border: 0; border-radius: 0; }
 .tool-zone .settings-title, .tool-panel .settings-title { font-size: 0.85rem; color: var(--accent); }
 .tool-zone .settings-body, .tool-panel .settings-body { border-top-color: var(--tool-line); }
-/* 고침7-1 (K 12482): 펼치기 단추를 설정 이름과 같은 줄 오른쪽에 — 숫자 칩은 그 아래 줄 */
-.tool-zone .settings-head, .tool-panel .settings-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; }
-.tool-zone .settings-title, .tool-panel .settings-title { grid-column: 1; grid-row: 1; }
-.tool-zone .settings-head .card-toggle, .tool-panel .settings-head .card-toggle { grid-column: 2; grid-row: 1; margin-left: 0; }
-.tool-zone .settings-summary, .tool-panel .settings-summary { grid-column: 1 / -1; grid-row: 2; }
+/* 고침7-2 (K 12482·12490): 펼치기 단추 = 칸 오른쪽 아래 — 따로 한 줄 X, 숫자 칩 마지막 줄과 같은 줄 끝 */
+.tool-zone .settings-head, .tool-panel .settings-head { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 6px; }
+.tool-zone .settings-title, .tool-panel .settings-title { grid-column: 1 / -1; grid-row: 1; }
+.tool-zone .settings-summary, .tool-panel .settings-summary { grid-column: 1; grid-row: 2; }
+.tool-zone .settings-head .card-toggle, .tool-panel .settings-head .card-toggle { grid-column: 2; grid-row: 2; align-self: end; margin-left: 0; }
 /* 게시판 목록 = 누르는 카드: 링크를 카드 전체로 폄(::after) · ⚙️ 🗑 단추만 그 위에 */
 .board-list.forum-cards { border-top: 0; display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
 .board-card {
