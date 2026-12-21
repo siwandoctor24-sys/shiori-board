@@ -651,11 +651,11 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
 :root {
   --ok: #2e7d32;
   --warn: #9a5b00;
-  --tool-bg: color-mix(in srgb, var(--accent) 9%, var(--paper));
+  --tool-bg: color-mix(in srgb, var(--accent) 13%, var(--paper));   /* 고침7-1 9→13% */
   --tool-line: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --ok: #81c784; --warn: #f0b45a; --tool-bg: color-mix(in srgb, var(--accent) 13%, var(--paper)); }
+  :root { --ok: #81c784; --warn: #f0b45a; --tool-bg: color-mix(in srgb, var(--accent) 22%, var(--paper)); }   /* 고침7-1 K 12482 '약간 더 진하게' 13→22% */
 }
 /* 칸 머리글: 작은 회색 글자 (⚙️ 설정 / 📋 게시판 목록 (n) / ＋ 새 게시판) */
 .zone-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin: 18px 2px 6px; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.02em; color: var(--muted); }
@@ -668,6 +668,11 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
 .tool-zone .global-box { margin: 0; padding: 0; background: none; border: 0; border-radius: 0; }
 .tool-zone .settings-title, .tool-panel .settings-title { font-size: 0.85rem; color: var(--accent); }
 .tool-zone .settings-body, .tool-panel .settings-body { border-top-color: var(--tool-line); }
+/* 고침7-1 (K 12482): 펼치기 단추를 설정 이름과 같은 줄 오른쪽에 — 숫자 칩은 그 아래 줄 */
+.tool-zone .settings-head, .tool-panel .settings-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; }
+.tool-zone .settings-title, .tool-panel .settings-title { grid-column: 1; grid-row: 1; }
+.tool-zone .settings-head .card-toggle, .tool-panel .settings-head .card-toggle { grid-column: 2; grid-row: 1; margin-left: 0; }
+.tool-zone .settings-summary, .tool-panel .settings-summary { grid-column: 1 / -1; grid-row: 2; }
 /* 게시판 목록 = 누르는 카드: 링크를 카드 전체로 폄(::after) · ⚙️ 🗑 단추만 그 위에 */
 .board-list.forum-cards { border-top: 0; display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
 .board-card {
