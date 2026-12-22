@@ -1,4 +1,4 @@
-// 네 AI 게시판 화면 (결정 0079, K 12138·12146). 칠판(app.js)과 따로 — Firebase board/… 만 읽고 씀.
+// 네 AI 게시판 화면 (결정 0079, K 12138·12146 · 고침9 K 12841: 보관함 🗑 휴지통으로 · 누르자마자 '옮기는 중…'). 칠판(app.js)과 따로 — Firebase board/… 만 읽고 씀.
 // 안전 약속: 글은 textContent 로만 그림(innerHTML 안 씀). 링크는 safeLink 통과한 http/https 만, rel="noopener noreferrer".
 // 원장님 글 칸(board/k)과 운영 입력칸(board/k_ops)은 따로 — 글 속 문장은 명령이 아님.
 import {
@@ -10,7 +10,8 @@ import {
   threadNoOf, postNo, threadBadge, checkNumber, STEP, globalCard, powerState, globalPower,
   boardChip, boardMeta,
   archiveMark, shelfCounts, splitShelf, shelfTitle, countReplies,   // 고침8 (K 12793): 본글 보관함·휴지통
-} from "./forum-logic.js?v=20261222-1";
+  MOVE_WAIT_MS, MOVE_NOTE, MOVE_FAIL, MOVING_TEXT, moveDone,         // 고침9 (K 12841): 누르자마자 '옮기는 중'
+} from "./forum-logic.js?v=20261222-2";
 
 const AI_LIMIT = 500;   // 게시판마다 최근 몇 개만 받기
 const K_LIMIT = 300;
@@ -207,16 +208,77 @@ export function createForum(ctx) {
   let curById = new Map();   // 지금 글 트리의 id → 글 ('↳ 번호' 답 표시용)
   let tab = "live";          // 고침8 (K 12793): 본글 탭 — live 📋 본글 · arc 📦 보관함 · del 🗑 휴지통
   let shelfOpen = new Set(); // 보관함·휴지통 탭에서 펼친 본글 번호
+  // 고침9 (K 12841): 옮기는 중인 본글 — 번호 → {op, tab(누른 탭), timer} · 못 옮긴 본글 — 번호 → op
+  const moving = new Map();
+  const moveFail = new Map();
+
+  function clearMoves() {
+    for (const m of moving.values()) clearTimeout(m.timer);
+    moving.clear(); moveFail.clear();
+  }
+  // 누르자마자: 그 카드를 '옮기는 중'으로 그리고 보냄. 맥 상태가 목표가 되면(checkMoves) 끝 · 60초 넘거나 보내기 실패면 되돌림
+  function startMove(no, op) {
+    if (!no || moving.has(no)) return;
+    moveFail.delete(no);
+    const board = cur;
+    const m = { op, tab, timer: setTimeout(() => failMove(no, board), MOVE_WAIT_MS) };
+    moving.set(no, m);
+    renderThreads();
+    sendOp(op, board, { thread: no }, "fb-note").then((sent) => { if (!sent) failMove(no, board); });
+  }
+  function failMove(no, board) {
+    const m = moving.get(no);
+    if (!m || board !== cur) return;
+    clearTimeout(m.timer);
+    moving.delete(no);
+    moveFail.set(no, m.op);
+    renderThreads();
+  }
+  function checkMoves() {
+    for (const [no, m] of Array.from(moving)) {
+      if (!moveDone(curState, no, m.op)) continue;
+      clearTimeout(m.timer);
+      moving.delete(no);
+      shelfOpen.delete(no);
+      // 꺼내기·되살리기가 끝나면 본글 탭으로 (고침8 약속) — 누른 탭에 그대로 있을 때만
+      if ((m.op === "thread_unarchive" || m.op === "thread_restore") && tab === m.tab) { tab = "live"; renderTabs(); }
+    }
+    for (const [no, op] of Array.from(moveFail)) if (moveDone(curState, no, op)) moveFail.delete(no);   // 늦게라도 됐으면 안내 지움
+  }
+  // 옮기기 단추: 옮기는 중이면 비활성 (누른 단추는 '옮기는 중…')
+  function moveBtn(label, cls, op, no, aria, twice) {
+    const m = moving.get(no);
+    if (m) {
+      const b = btn(m.op === op ? MOVING_TEXT : label, cls + " is-moving", () => {}, aria);
+      b.disabled = true;
+      b.setAttribute("aria-busy", "true");
+      return b;
+    }
+    return twice ? confirmBtn(label, cls, () => startMove(no, op), aria) : btn(label, cls, () => startMove(no, op), aria);
+  }
+  function moveMark(sec, no) {        // 카드 흐리게 + 작은 안내 / 못 옮겼으면 경고 한 줄
+    if (moving.has(no)) {
+      sec.classList.add("moving");
+      sec.setAttribute("aria-busy", "true");
+      const p = el("p", "move-note small", MOVE_NOTE);
+      p.setAttribute("role", "status");
+      sec.prepend(p);
+    } else if (moveFail.has(no)) {
+      const p = el("p", "move-fail small", MOVE_FAIL);
+      p.setAttribute("role", "alert");
+      sec.prepend(p);
+    }
+  }
 
   function openBoard(id) {
     cur = id; curState = null; curGlobal = null; kVal = null; aiVal = null; replyTo = null; replyDraft = "";
-    tab = "live"; shelfOpen = new Set();
+    tab = "live"; shelfOpen = new Set(); clearMoves();
     show("forum-board-view");
     addUnsub(resetTransient);                 // 게시판을 떠날 때 '한 번 더'·답글 칸·펼친 카드 풀기 (고침3)
     $("fb-title").textContent = id;
     $("fb-topic").textContent = "";
     msg("fb-note", ""); msg("fb-op-note", ""); msg("fb-post-error", "");
-    addUnsub(onValue(ref(db, `board/state/${id}`), (s) => { curState = s.val(); renderHead(); renderCard(); renderThreads(); }, onReadError));
+    addUnsub(onValue(ref(db, `board/state/${id}`), (s) => { curState = s.val(); checkMoves(); renderHead(); renderCard(); renderThreads(); }, onReadError));
     addUnsub(onValue(ref(db, `board/state/${GLOBAL_ID}`), (s) => { curGlobal = s.val(); renderCard(); boardPower.render(); }, onReadError));
     addUnsub(onValue(query(ref(db, `board/k/${id}`), limitToLast(K_LIMIT)), (s) => { kVal = s.val(); renderThreads(); }, onReadError));
     addUnsub(onValue(query(ref(db, `board/ai/${id}`), limitToLast(AI_LIMIT)), (s) => { aiVal = s.val(); renderThreads(); }, onReadError));
@@ -258,7 +320,7 @@ export function createForum(ctx) {
       box.append(b);
     }
     const help = $("fb-shelf-help") || {};
-    help.textContent = tab === "arc" ? "📦 보관함 — 토론 차례에서 빠진 본글이에요. 눌러 펼쳐 읽고, ↩ 꺼내기로 본글 탭에 돌려놓아요."
+    help.textContent = tab === "arc" ? "📦 보관함 — 토론 차례에서 빠진 본글이에요. 눌러 펼쳐 읽고, ↩ 꺼내기로 본글 탭에 돌려놓거나 🗑 휴지통으로(두 번) 옮겨요."
       : tab === "del" ? "🗑 휴지통 — 이 게시판에서 지운 본글이에요. ↩ 되살리기로 돌려놓아요. 영구 삭제는 텔레그램 '응'으로만 해요."
         : "";
     if (help) help.hidden = !help.textContent;
@@ -559,6 +621,7 @@ export function createForum(ctx) {
     const no = threadNoOf(root);
     if (no) s.dataset.thread = no;
     s.append(nodeView(root));
+    if (no) moveMark(s, no);                 // 고침9: 옮기는 중·못 옮김
     return s;
   }
   // 고침8 (K 12793): 보관함·휴지통 탭 카드 — 접힘(제목 한 줄·날짜·💬 n) · 누르면 펼쳐 댓글까지 읽기만 · ↩ 꺼내기 / ↩ 되살리기
@@ -582,14 +645,18 @@ export function createForum(ctx) {
     });
     const op = where === "arc" ? "thread_unarchive" : "thread_restore";
     const label = where === "arc" ? "↩ 꺼내기" : "↩ 되살리기";
-    const back = btn(label, "shelf-back", () => {
-      sendOp(op, cur, { thread: no }, "fb-note").then((sent) => {
-        if (sent) { tab = "live"; shelfOpen.delete(no); renderTabs(); renderThreads(); msg("fb-note", `보냈어요 — 맥미니가 확인하면 본글 #${no} 이 본글 탭에 돌아와요('끝남' 상태).`, true); }
-      });
-    }, `본글 #${no} ${where === "arc" ? "보관함에서 꺼내기" : "휴지통에서 되살리기"} (본글 탭으로)`);
-    head.append(t, back);
+    // 고침9 (K 12841): 누르자마자 '옮기는 중…' — 맥이 옮기면 본글 탭으로 (60초 넘거나 실패면 '못 옮겼어요')
+    const bs = el("span", "shelf-btns");
+    bs.append(moveBtn(label, "shelf-back", op, no,
+      `본글 #${no} ${where === "arc" ? "보관함에서 꺼내기" : "휴지통에서 되살리기"} (본글 탭으로)`, false));
+    if (where === "arc") {                   // 고침9 ①: 보관함 → 휴지통 바로 (두 번 누르기, 기존 thread_trash)
+      bs.append(moveBtn("🗑 휴지통으로", "btn-warn shelf-back", "thread_trash", no,
+        `본글 #${no} 보관함에서 휴지통으로 (두 번 누르기 — 휴지통 탭에서 되살려요)`, true));
+    }
+    head.append(t, bs);
     s.append(head);
     if (open) { const body = el("div", "shelf-body"); body.append(nodeView(root, true)); s.append(body); }
+    moveMark(s, no);                         // 고침9
     return s;
   }
   // 본글 머리줄 진행 표 + 버튼 하나 (고침4 K 12275 ①③): 도는 본글 [⏸ 그만] · 끝난 본글 [▶ 이어서] — 둘 다 두 번 눌러 보내기
@@ -685,10 +752,10 @@ export function createForum(ctx) {
       // 고침8 (K 12793): 본글 카드마다 📦 보관(한 번) · 🗑 지우기(두 번 — 이 게시판 휴지통으로). 원장님 글·비서 글 모두. 완전 삭제는 텔레그램만
       if (depth === 0 && no && !(curState && curState.trashed === true)) {
         const sb = el("span", "shelf-tools");
-        sb.append(btn("📦 보관", "btn-ghost shelf-act", () => sendOp("thread_archive", cur, { thread: no }, "fb-note"),
-          `본글 #${no} 보관함으로 (목록에서 빼고 토론 차례에서 빠져요 — 보관함 탭에서 꺼내요)`));
-        sb.append(confirmBtn("🗑 지우기", "btn-warn shelf-act", () => sendOp("thread_trash", cur, { thread: no }, "fb-note"),
-          `본글 #${no} 휴지통으로 (댓글 포함 · 두 번 누르기 — 휴지통 탭에서 되살려요)`));
+        sb.append(moveBtn("📦 보관", "btn-ghost shelf-act", "thread_archive", no,     // 고침9: 누르자마자 '옮기는 중…'
+          `본글 #${no} 보관함으로 (목록에서 빼고 토론 차례에서 빠져요 — 보관함 탭에서 꺼내요)`, false));
+        sb.append(moveBtn("🗑 지우기", "btn-warn shelf-act", "thread_trash", no,
+          `본글 #${no} 휴지통으로 (댓글 포함 · 두 번 누르기 — 휴지통 탭에서 되살려요)`, true));
         tools.append(sb);
       }
       art.append(tools);
@@ -772,6 +839,7 @@ export function createForum(ctx) {
     replyTo = null; replyDraft = "";
     curById = new Map();
     tab = "live"; shelfOpen = new Set();      // 고침8: 화면이 바뀌면 본글 탭으로
+    clearMoves();                             // 고침9: 옮기는 중 표시·타이머 풀기
     for (const b of Array.from($("fb-ops").children)) {
       if (!b.dataset || !b.dataset.op) continue;
       if (b.dataset.label) b.textContent = b.dataset.label;

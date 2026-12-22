@@ -739,3 +739,17 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
 .shelf-card .post { opacity: 0.92; }
 .cap-note { font-size: 0.72rem; color: var(--warn); border: 1px solid var(--warn); border-radius: 6px; padding: 0 6px; line-height: 1.6; }
 .arc-count { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+
+/* ===== 고침9 (K 12841): 보관함 [🗑 휴지통으로] · 누르자마자 '옮기는 중…'(카드 흐리게 + 작은 안내) · 못 옮겼을 때 한 줄 ===== */
+.shelf-head { flex-wrap: wrap; }
+.shelf-head .shelf-toggle { flex: 1 1 14rem; }
+.shelf-btns { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; margin-left: auto; padding: 0 8px 8px 0; }
+.shelf-btns .shelf-back { margin-right: 0; }
+@media (min-width: 481px) { .shelf-btns { padding-bottom: 0; } }
+.thread.moving > :not(.move-note) { opacity: 0.45; transition: opacity 0.15s; }
+.thread.moving { border-style: dashed; }
+.move-note, .move-fail { margin: 8px 10px 0; font-size: 0.78rem; line-height: 1.5; }
+.move-note { color: var(--muted); }
+.move-fail { color: var(--danger); font-weight: 600; }
+.btn.is-moving, .btn.is-moving:disabled { opacity: 1; cursor: progress; font-style: italic; }
+@media (prefers-reduced-motion: reduce) { .thread.moving > :not(.move-note) { transition: none; } }
