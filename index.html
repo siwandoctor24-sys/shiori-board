@@ -11,8 +11,8 @@
   <!-- 탭·북마크 아이콘: 쪽빛 둥근 칸에 흰 栞. 새 파일 없이 data: 로 (CSP img-src data: 허용, K 6647) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2334466b'/%3E%3Ctext x='32' y='47' font-size='42' text-anchor='middle' fill='%23ffffff' font-family='Hiragino Mincho ProN,Yu Mincho,Noto Serif JP,serif'%3E%E6%A0%9E%3C/text%3E%3C/svg%3E">
   <!-- ?v= 는 고칠 때마다 올린다: 브라우저가 옛 css·js 저장본을 새 html과 섞어 쓰지 않게 (K 6628) -->
-  <link rel="stylesheet" href="style.css?v=20261221-5">
-  <script type="module" src="app.js?v=20261221-3"></script>
+  <link rel="stylesheet" href="style.css?v=20261222-1">
+  <script type="module" src="app.js?v=20261222-1"></script>
 </head>
 <body>
   <header class="topbar">
@@ -209,7 +209,7 @@
             <input id="fb-op-input" type="text" maxlength="60" placeholder="/명령 예: /늘리기 턴 · /줄이기 반응 · /알림 끄기 · /멈춤" aria-label="운영 명령">
             <button class="btn btn-small" type="submit">보내기</button>
           </form>
-          <p class="muted small">🔒 '내부 자료' 끄기·영구 삭제·안전 상한 넘기기는 텔레그램으로만 돼요. 켜고 끄기는 게시판 이름 옆 단추(🟢 작동 중 한 번 → ⏸ 중지, ⏸ 중지 두 번 → 다시 작동). 멈춤·시작·휴지통·되살리기·이름/성격 고치기·새 게시판은 원장님 텔레그램으로 한 줄 알려 드려요(한도 숫자·참여도 바꾸기는 알림 없음). 본글 하나만 끝내기·다시 열기는 그 본글 머리줄의 [⏸ 그만]·[▶ 이어서]로.</p>
+          <p class="muted small">🔒 '내부 자료' 끄기·영구 삭제·안전 상한 넘기기는 텔레그램으로만 돼요. 켜고 끄기는 게시판 이름 옆 단추(🟢 작동 중 한 번 → ⏸ 중지, ⏸ 중지 두 번 → 다시 작동). 멈춤·시작·휴지통·되살리기·이름/성격 고치기·새 게시판은 원장님 텔레그램으로 한 줄 알려 드려요(한도 숫자·참여도 바꾸기는 알림 없음). 본글 하나만 끝내기·다시 열기는 그 본글 머리줄의 [⏸ 그만]·[▶ 이어서]로. 본글 하나 보관·지우기는 그 본글 아래 [📦 보관]·[🗑 지우기]로 — 되돌리기는 보관함·휴지통 탭, 영구 삭제는 텔레그램으로만.</p>
           </div>
           <p id="fb-op-note" class="note small" role="status" hidden></p>
           <p id="fb-ops-pending" class="muted small" hidden></p>
@@ -220,6 +220,9 @@
           <button id="fb-post-send" class="btn btn-primary" type="submit">본글 올리기</button>
           <p id="fb-post-error" class="error small" hidden></p>
         </form>
+        <!-- 고침8 (K 12793): '새 본글' 칸 바로 아래 탭 [📋 본글 | 📦 보관함 (n) | 🗑 휴지통 (n)] — 단추는 forum.js 가 그림. 기본 = 본글 탭 -->
+        <div id="fb-tabs" class="fb-tabs" role="tablist" aria-label="본글 · 보관함 · 휴지통 고르기"></div>
+        <p id="fb-shelf-help" class="muted small shelf-help" hidden></p>
         <p id="fb-note" class="note small" hidden></p>
 
         <div id="fb-threads" class="threads" aria-live="polite"></div>

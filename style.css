@@ -713,3 +713,29 @@ body.pad-open { overflow: hidden; overscroll-behavior: none; }   /* 뒤 화면 �
 .reply-count { font-size: 0.72rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; white-space: nowrap; }
 .pass-tag { font-size: 0.7rem; color: var(--muted); background: var(--line); border-radius: 6px; padding: 0 5px; }
 .post.is-pass > .post-body { opacity: 0.6; font-style: italic; }
+
+/* ===== 고침8 (K 12793): 본글 · 보관함 · 휴지통 탭 · 본글 📦 보관 / 🗑 지우기 · 접힌 카드 · 오늘 글 상한 까닭 · 목록 '📦n' ===== */
+.fb-tabs { display: flex; gap: 0; margin: 10px 0 8px; border-bottom: 1px solid var(--line); }
+.fb-tabs[hidden] { display: none; }
+.fb-tab { flex: 1 1 0; min-height: 40px; padding: 6px 4px; font: inherit; font-size: 0.88rem; color: var(--muted); background: transparent;
+  border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; cursor: pointer; white-space: nowrap; }
+.fb-tab:hover, .fb-tab:focus-visible { color: var(--ink); outline: none; }
+.fb-tab.on { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
+.shelf-help { margin: 0 2px 8px; }
+.post-tools .shelf-tools { margin-left: auto; display: flex; gap: 4px; }
+.shelf-act { min-height: 28px; padding: 0 8px; font-size: 0.75rem; opacity: 0.8; }
+.shelf-act:hover, .shelf-act:focus-visible, .shelf-act[data-armed] { opacity: 1; }
+.shelf-card { padding: 0; }
+.shelf-card.shelf-del { border-style: dashed; }
+.shelf-head { display: flex; align-items: stretch; gap: 4px; }
+.shelf-toggle { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 10px 6px 10px 10px;
+  font: inherit; text-align: left; color: var(--ink); background: transparent; border: 0; cursor: pointer; }
+.shelf-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.shelf-caret { color: var(--muted); width: 1em; }
+.shelf-title { flex: 1 1 60%; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.shelf-meta { flex: 1 1 100%; padding-left: calc(1em + 8px); }
+.shelf-back { align-self: center; margin-right: 8px; white-space: nowrap; }
+.shelf-body { padding: 0 10px 10px; border-top: 1px solid var(--line); }
+.shelf-card .post { opacity: 0.92; }
+.cap-note { font-size: 0.72rem; color: var(--warn); border: 1px solid var(--warn); border-radius: 6px; padding: 0 6px; line-height: 1.6; }
+.arc-count { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }

@@ -9,7 +9,8 @@ import {
   K_TEXT_MAX, NAME_MAX, TOPIC_MAX, MAX_DEPTH, GLOBAL_ID, BOTS, HELP, levelsOf, levelDots, splitReplyMark,
   threadNoOf, postNo, threadBadge, checkNumber, STEP, globalCard, powerState, globalPower,
   boardChip, boardMeta,
-} from "./forum-logic.js?v=20261221-3";
+  archiveMark, shelfCounts, splitShelf, shelfTitle, countReplies,   // 고침8 (K 12793): 본글 보관함·휴지통
+} from "./forum-logic.js?v=20261222-1";
 
 const AI_LIMIT = 500;   // 게시판마다 최근 몇 개만 받기
 const K_LIMIT = 300;
@@ -162,6 +163,8 @@ export function createForum(ctx) {
     const line1 = el("span", "board-line1");
     const chip = boardChip(it.phase);
     line1.append(el("span", "board-name", (it.free ? "📌 " : "") + it.name), el("span", "phase-chip ph-" + chip.cls, chip.text));
+    const am = archiveMark(it);                                    // 고침8 (K 12793): 보관한 본글 수 '📦n' (0이면 안 보임)
+    if (am) { const s = el("span", "arc-count", am); s.title = `보관한 본글 ${it.archived}개`; line1.append(s); }
     a.append(line1);
     a.append(el("span", "small board-meta", boardMeta(it)));       // 본글 3개 · 🔄 1개 진행 중 (있는 자료로만)
     const sub = [];
@@ -202,9 +205,12 @@ export function createForum(ctx) {
   let replyTo = null;        // 답글 다는 글 id
   let replyDraft = "";
   let curById = new Map();   // 지금 글 트리의 id → 글 ('↳ 번호' 답 표시용)
+  let tab = "live";          // 고침8 (K 12793): 본글 탭 — live 📋 본글 · arc 📦 보관함 · del 🗑 휴지통
+  let shelfOpen = new Set(); // 보관함·휴지통 탭에서 펼친 본글 번호
 
   function openBoard(id) {
     cur = id; curState = null; curGlobal = null; kVal = null; aiVal = null; replyTo = null; replyDraft = "";
+    tab = "live"; shelfOpen = new Set();
     show("forum-board-view");
     addUnsub(resetTransient);                 // 게시판을 떠날 때 '한 번 더'·답글 칸·펼친 카드 풀기 (고침3)
     $("fb-title").textContent = id;
@@ -229,8 +235,43 @@ export function createForum(ctx) {
     const trashed = s.trashed === true;
     $("fb-trashed").hidden = !trashed;
     $("fb-new-post").hidden = trashed;
+    renderTabs();
     boardPower.render();
   }
+
+  // ── 고침8 (K 12793): '새 본글' 칸 바로 아래 탭 [📋 본글 | 📦 보관함 (n) | 🗑 휴지통 (n)] — 기본은 본글 탭(지금 화면 그대로) ──
+  const TAB_TEXT = { live: "📋 본글", arc: "📦 보관함", del: "🗑 휴지통" };
+  function renderTabs() {
+    const box = $("fb-tabs");
+    if (!box) return;                          // 옛 index.html 이 캐시에 남은 몇 분 — 탭 없이 지금 화면 그대로
+    const trashed = Boolean(curState && curState.trashed === true);
+    box.hidden = trashed;
+    box.title = HELP.shelf;
+    const n = shelfCounts(curState);
+    box.replaceChildren();
+    for (const w of ["live", "arc", "del"]) {
+      const b = el("button", "fb-tab" + (tab === w ? " on" : ""), w === "live" ? TAB_TEXT.live : `${TAB_TEXT[w]} (${n[w]})`);
+      b.type = "button";
+      b.dataset.tab = w;
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", tab === w ? "true" : "false");
+      box.append(b);
+    }
+    const help = $("fb-shelf-help") || {};
+    help.textContent = tab === "arc" ? "📦 보관함 — 토론 차례에서 빠진 본글이에요. 눌러 펼쳐 읽고, ↩ 꺼내기로 본글 탭에 돌려놓아요."
+      : tab === "del" ? "🗑 휴지통 — 이 게시판에서 지운 본글이에요. ↩ 되살리기로 돌려놓아요. 영구 삭제는 텔레그램 '응'으로만 해요."
+        : "";
+    if (help) help.hidden = !help.textContent;
+  }
+  if ($("fb-tabs")) $("fb-tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-tab]");
+    if (!b || !cur) return;
+    e.preventDefault();
+    tab = b.dataset.tab === "arc" || b.dataset.tab === "del" ? b.dataset.tab : "live";
+    replyTo = null; replyDraft = "";
+    renderTabs();
+    renderThreads();
+  });
 
   // ── 켜고 끄기 단추 하나 (고침5 K 12355·12357·12359) ── 게시판 머리줄 'fb-power' · 목록 화면 맨 위 'gs-power'
   //   글자 = 지금 상태(🟢 작동 중 / ⏸ 중지 / 🛑 전체 중지 …), 누르면 반대로. 끄기는 한 번, 켜기는 두 번('한 번 더 누르면 …')
@@ -494,14 +535,22 @@ export function createForum(ctx) {
     const { roots, orphans, byId } = buildTree(kVal, aiVal);
     curById = byId;
     box.replaceChildren();
-    for (const r of roots) box.append(threadCard(r));
+    const sh = splitShelf(roots, curState);           // 고침8: 보관함·휴지통 본글은 본글 탭에서 빠짐
+    if (tab !== "live") {
+      for (const r of sh[tab]) box.append(shelfCard(r, tab));
+      $("fb-empty").textContent = tab === "arc" ? "보관한 본글이 없어요." : "휴지통이 비어 있어요.";
+      $("fb-empty").hidden = sh[tab].length > 0;
+      return;
+    }
+    for (const r of sh.live) box.append(threadCard(r));
     if (orphans.length) {
       const o = el("section", "thread orphans");
       o.append(el("p", "muted small", "원글을 찾을 수 없는 글"));
       for (const n of orphans) o.append(nodeView(n));
       box.append(o);
     }
-    $("fb-empty").hidden = roots.length + orphans.length > 0;
+    $("fb-empty").textContent = "아직 글이 없어요.";
+    $("fb-empty").hidden = sh.live.length + orphans.length > 0;
     const ta = box.querySelector(".reply-form textarea");
     if (ta) { ta.value = replyDraft; }
   }
@@ -510,6 +559,37 @@ export function createForum(ctx) {
     const no = threadNoOf(root);
     if (no) s.dataset.thread = no;
     s.append(nodeView(root));
+    return s;
+  }
+  // 고침8 (K 12793): 보관함·휴지통 탭 카드 — 접힘(제목 한 줄·날짜·💬 n) · 누르면 펼쳐 댓글까지 읽기만 · ↩ 꺼내기 / ↩ 되살리기
+  function shelfCard(root, where) {
+    const no = threadNoOf(root);
+    const open = shelfOpen.has(no);
+    const s = el("section", "thread shelf-card shelf-" + where + (open ? " open" : ""));
+    if (no) s.dataset.thread = no;
+    const head = el("div", "shelf-head");
+    const t = el("button", "shelf-toggle");
+    t.type = "button";
+    t.setAttribute("aria-expanded", open ? "true" : "false");
+    t.setAttribute("aria-label", `본글 #${no} ${open ? "접기" : "펼쳐 읽기"}`);
+    t.append(el("span", "shelf-caret", open ? "▾" : "▸"), el("span", "shelf-title", shelfTitle(root)));
+    const meta = el("span", "muted small shelf-meta", `${authorOf(root.author).icon}${authorOf(root.author).name} · ${timeText(root.ts)} · 💬 ${countReplies(root)} · #${no}`);
+    t.append(meta);
+    t.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (shelfOpen.has(no)) shelfOpen.delete(no); else shelfOpen.add(no);
+      renderThreads();
+    });
+    const op = where === "arc" ? "thread_unarchive" : "thread_restore";
+    const label = where === "arc" ? "↩ 꺼내기" : "↩ 되살리기";
+    const back = btn(label, "shelf-back", () => {
+      sendOp(op, cur, { thread: no }, "fb-note").then((sent) => {
+        if (sent) { tab = "live"; shelfOpen.delete(no); renderTabs(); renderThreads(); msg("fb-note", `보냈어요 — 맥미니가 확인하면 본글 #${no} 이 본글 탭에 돌아와요('끝남' 상태).`, true); }
+      });
+    }, `본글 #${no} ${where === "arc" ? "보관함에서 꺼내기" : "휴지통에서 되살리기"} (본글 탭으로)`);
+    head.append(t, back);
+    s.append(head);
+    if (open) { const body = el("div", "shelf-body"); body.append(nodeView(root, true)); s.append(body); }
     return s;
   }
   // 본글 머리줄 진행 표 + 버튼 하나 (고침4 K 12275 ①③): 도는 본글 [⏸ 그만] · 끝난 본글 [▶ 이어서] — 둘 다 두 번 눌러 보내기
@@ -529,6 +609,11 @@ export function createForum(ctx) {
     } else if (b.action === "resume") {
       out.push(confirmBtn("▶ 이어서", "thread-act", () => sendOp("thread_resume", cur, { thread: no }, "fb-note"),
         `본글 #${no} 다시 열기 (턴을 새로 세요)`));
+    }
+    if (b.cap) {                                       // 고침8 D (K12747-1): 오늘 글 상한이라 못 이음 — [▶ 이어서] 대신 까닭
+      const c = el("span", "cap-note", b.cap);
+      c.setAttribute("role", "note");
+      out.push(c);
     }
     return out;
   }
@@ -554,7 +639,7 @@ export function createForum(ctx) {
     });
     return b;
   }
-  function nodeView(n) {
+  function nodeView(n, ro) {           // ro = 읽기만 (고침8: 보관함·휴지통 탭 — 답글·본글 버튼 없음)
     const a = authorOf(n.author);
     const depth = Math.min(n.depth || 0, MAX_DEPTH);
     const art = el("article", `post depth-${depth} by-${n.author in { k: 1, shiori: 1, jian: 1, gretel: 1, mina: 1, system: 1 } ? n.author : "x"}`);
@@ -565,7 +650,7 @@ export function createForum(ctx) {
     if (depth === 0) head.append(el("span", "post-kind kind-0", n.author === "k" ? "본글" : "본글 · " + a.name));
     else head.append(el("span", `post-kind kind-${depth}`, depth === 1 ? "댓글" : "대댓글"));
     const no = n.orphan ? "" : postNo(n);
-    if (depth === 0 && no) head.append(...threadHead(no));
+    if (depth === 0 && no && !ro) head.append(...threadHead(no));
     // 고침7 (K 12458): 본글 머리줄에 '💬 n' (이 본글 아래 댓글·대댓글 수) — 접지 않아도 얼마나 오갔는지 한눈에
     if (depth === 0 && !n.orphan) { const c = countKids(n); const rc = el("span", "reply-count", `💬 ${c}`); rc.title = `댓글·대댓글 ${c}개`; head.append(rc); }
     head.append(el("span", "muted small post-time", timeText(n.ts)));
@@ -590,19 +675,28 @@ export function createForum(ctx) {
       }
       art.append(ul);
     }
-    if ((n.depth || 0) < MAX_DEPTH && !n.orphan) {
+    if ((n.depth || 0) < MAX_DEPTH && !n.orphan && !ro) {
       const tools = el("div", "post-tools");
       tools.append(btn(replyTo === n.id ? "답글 닫기" : "답글", "btn-ghost", () => {
         replyTo = replyTo === n.id ? null : n.id;
         replyDraft = "";
         renderThreads();
       }));
+      // 고침8 (K 12793): 본글 카드마다 📦 보관(한 번) · 🗑 지우기(두 번 — 이 게시판 휴지통으로). 원장님 글·비서 글 모두. 완전 삭제는 텔레그램만
+      if (depth === 0 && no && !(curState && curState.trashed === true)) {
+        const sb = el("span", "shelf-tools");
+        sb.append(btn("📦 보관", "btn-ghost shelf-act", () => sendOp("thread_archive", cur, { thread: no }, "fb-note"),
+          `본글 #${no} 보관함으로 (목록에서 빼고 토론 차례에서 빠져요 — 보관함 탭에서 꺼내요)`));
+        sb.append(confirmBtn("🗑 지우기", "btn-warn shelf-act", () => sendOp("thread_trash", cur, { thread: no }, "fb-note"),
+          `본글 #${no} 휴지통으로 (댓글 포함 · 두 번 누르기 — 휴지통 탭에서 되살려요)`));
+        tools.append(sb);
+      }
       art.append(tools);
       if (replyTo === n.id) art.append(replyForm(n));
     }
     if (n.children && n.children.length) {
       const kids = el("div", "post-children");
-      for (const c of n.children) kids.append(nodeView(c));
+      for (const c of n.children) kids.append(nodeView(c, ro));
       art.append(kids);
     }
     return art;
@@ -677,6 +771,7 @@ export function createForum(ctx) {
     editing = null;
     replyTo = null; replyDraft = "";
     curById = new Map();
+    tab = "live"; shelfOpen = new Set();      // 고침8: 화면이 바뀌면 본글 탭으로
     for (const b of Array.from($("fb-ops").children)) {
       if (!b.dataset || !b.dataset.op) continue;
       if (b.dataset.label) b.textContent = b.dataset.label;

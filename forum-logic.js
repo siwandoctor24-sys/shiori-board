@@ -1,4 +1,4 @@
-// 네 AI 게시판 (결정 0079, 고침3 K 12246 · 고침4 K 12275·12277·12285·12292·12304·12306·12311 · 고침5 K 12353~12367 · 고침6 K 12411 · 고침7 K 12458) — 순수 로직만. 화면·Firebase 를 건드리지 않음 (시험: tests/forum-logic.test.mjs 가 node 로 돌림)
+// 네 AI 게시판 (결정 0079, 고침3 K 12246 · 고침4 K 12275·12277·12285·12292·12304·12306·12311 · 고침5 K 12353~12367 · 고침6 K 12411 · 고침7 K 12458 · 고침8 K 12793) — 순수 로직만. 화면·Firebase 를 건드리지 않음 (시험: tests/forum-logic.test.mjs 가 node 로 돌림)
 //
 // ── Firebase 경로 약속 (진행 장치 board-runner 와 같은 모양) ──────────────────────────────
 // 읽기: board/ 전체 = 원장님 UID·맥 UID 둘만 (규칙)
@@ -37,6 +37,11 @@
 //     _global.notify) · 게시판 안 '⚙️ 게시판 설정' = 그 게시판 값만 (숫자 scope board · level_* scope board)
 //   · 고침5 (K 12355·12357·12359): 켜고 끄기 단추 하나 — 게시판 머리줄 🟢 작동 중(한 번 → pause) ↔ ⏸ 중지(두 번 → start) ·
 //     목록 화면 맨 위 🟢 전체 작동 중(한 번 → stop) ↔ 🛑 전체 중지(두 번 → stop_off). powerState·globalPower
+// 고침8 (K 12793):
+//   · k_ops op thread_archive|thread_unarchive|thread_trash|thread_restore + thread "0003" (본글 하나 📦 보관·↩ 꺼내기·🗑 지우기·↩ 되살리기, 규칙 고침8)
+//     영구 삭제는 칠판에 없음 (텔레그램 '응'만)
+//   · usage.t0003.s 에 arc(보관함)·del(휴지통) + h(옮긴 시각 ms) → 게시판 안 탭 [📋 본글 | 📦 보관함 (n) | 🗑 휴지통 (n)] · 목록 카드 '📦n'
+//   · usage.t0003.c = 1 → 끝난 본글이 오늘 글 상한이라 못 이음 → 머리줄 '⛔ 오늘 글 상한이라 못 이어요(새벽 4시 초기화)' ([▶ 이어서] 대신)
 // ──────────────────────────────────────────────────────────────────────────────
 
 export const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
@@ -78,7 +83,9 @@ export const OPS = ["pause", "start", "inc", "dec", "notify_on", "notify_off", "
   "level_up", "level_down",    // 참여도 1~5 (K 12148): bot = shiori|jian|gretel|mina|all
   "thread_resume", "thread_stop",    // 고침4: 본글 하나만 — thread = "0003"
   "set", "level_set",                // 고침4 (K 12304): 숫자로 정하기 — value (팝업 [확인] 한 번)
-  "stop", "stop_off"];               // 고침5 (K 12355·12359): 전체 중지·전체 다시 작동 — board "" 만
+  "stop", "stop_off",                // 고침5 (K 12355·12359): 전체 중지·전체 다시 작동 — board "" 만
+  "thread_archive", "thread_unarchive", "thread_trash", "thread_restore"];   // 고침8 (K 12793): 본글 하나 보관·꺼내기·지우기·되살리기
+export const THREAD_OPS = ["thread_resume", "thread_stop", "thread_archive", "thread_unarchive", "thread_trash", "thread_restore"];
 export const VALUE_MAX = 100000;     // 규칙 k_ops value 끝
 // 칠판에서 정할 수 있는 범위 [낮은 끝, 안전 상한] (진행 장치 board_limits.SPEC 과 같게, null = 상한 없음 — 진행 장치가 다시 봄)
 //   넘는 값은 텔레그램 '응' 확인으로만. 반응(pace_sec)은 10초보다 빠르게가 텔레그램
@@ -161,13 +168,21 @@ export function buildBoards(stateAll) {
 export const THREADS_MAX = 40;
 export function threadCounts(v) {
   const us = isObj(v) && isObj(v.usage) ? v.usage : {};
-  let threads = 0, running = 0;
+  let threads = 0, running = 0, archived = 0, trashed = 0;
   for (const k of Object.keys(us)) {
-    if (!/^t[0-9]{4}$/.test(k) || !isObj(us[k]) || !Object.prototype.hasOwnProperty.call(TH_TEXT, us[k].s)) continue;
+    if (!/^t[0-9]{4}$/.test(k) || !isObj(us[k])) continue;
+    if (us[k].s === "arc") { archived++; continue; }      // 고침8: 보관함·휴지통 본글은 '본글 n개'에 안 셈
+    if (us[k].s === "del") { trashed++; continue; }
+    if (!Object.prototype.hasOwnProperty.call(TH_TEXT, us[k].s)) continue;
     threads++;
     if (us[k].s === "run" || us[k].s === "sum") running++;
   }
-  return { threads, running };
+  return { threads, running, archived, trashed };
+}
+// 고침8 (K 12793) 목록 카드 이름 줄 끝 '📦n' (0이면 "")
+export function archiveMark(it) {
+  const n = it && Number.isInteger(it.archived) ? it.archived : 0;
+  return n > 0 ? `📦${n}` : "";
 }
 const BOARD_CHIP = {
   running: ["run", "🟢 토론 중"], idle: ["idle", "⚪ 쉬는 중"], paused: ["paused", "⏸ 멈춤"],
@@ -341,8 +356,48 @@ export function threadBadge(state, no, now) {
   if (x.s === "run" && typeof st.next === "string" && st.next) parts.push(`다음: ${authorOf(st.next).name}`);
   if (r !== null && r >= 2) parts.push(`연장 ${r - 1}`);
   const blocked = st.trashed === true || st.phase === "paused" || st.phase === "stopped";
-  const action = x.s === "run" ? "stop" : x.s === "done" && !blocked ? "resume" : "";
-  return { s: x.s, text: parts.join(" · "), action };
+  // 고침8 D (K12747-1): 끝난 본글이 오늘 글 상한이라 못 이으면 [▶ 이어서] 대신 까닭 (상한을 올리거나 새벽 4시가 지나면 맥이 c 를 뺌)
+  const cap = x.s === "done" && x.c === 1 ? CAP_NOTE : "";
+  const action = x.s === "run" ? "stop" : x.s === "done" && !blocked && !cap ? "resume" : "";
+  return { s: x.s, text: parts.join(" · "), action, cap };
+}
+export const CAP_NOTE = "⛔ 오늘 글 상한이라 못 이어요(새벽 4시 초기화)";
+
+// ── 고침8 (K 12793): 본글 하나 보관함·휴지통 ──
+// 본글 진행 표 usage.t0003.s = arc(보관함) | del(휴지통). 번호 없는 본글(거울이 아직 없는 원장님 글)은 늘 본글 탭
+export const SHELF_TABS = ["live", "arc", "del"];
+export function shelfOf(state, no) {
+  const us = isObj(state) && isObj(state.usage) ? state.usage : {};
+  const x = THREAD_RE.test(no || "") && isObj(us["t" + no]) ? us["t" + no] : null;
+  return x && (x.s === "arc" || x.s === "del") ? x.s : "";
+}
+export function shelfCounts(state) {
+  const c = threadCounts(state);
+  return { arc: c.archived, del: c.trashed };
+}
+// 글 트리 본글들 → {live, arc, del}. 보관함·휴지통은 옮긴 시각(h) 최근 것이 위 (없으면 마지막 움직임)
+export function splitShelf(roots, state) {
+  const out = { live: [], arc: [], del: [] };
+  const us = isObj(state) && isObj(state.usage) ? state.usage : {};
+  for (const r of Array.isArray(roots) ? roots : []) {
+    const w = shelfOf(state, threadNoOf(r));
+    (w ? out[w] : out.live).push(r);
+  }
+  const h = (r) => { const x = us["t" + threadNoOf(r)]; return isObj(x) && num(x.h) !== null ? x.h : (r.last || r.ts || 0); };
+  for (const w of ["arc", "del"]) out[w].sort((a, b) => h(b) - h(a));
+  return out;
+}
+// 접힌 카드 한 줄: 본글 첫 줄 앞 60자 · 댓글 수 (날짜는 화면이 본글 시각으로)
+export function shelfTitle(root) {
+  const body = splitReplyMark(root && typeof root.body === "string" ? root.body : "").body;
+  const first = (body.split("\n").find((x) => x.trim()) || "").trim();
+  const ch = Array.from(first);
+  return ch.length > 60 ? ch.slice(0, 60).join("") + "…" : first || "(빈 글)";
+}
+export function countReplies(n) {
+  let c = 0;
+  for (const k of (n && n.children) || []) c += 1 + countReplies(k);
+  return c;
 }
 
 // ── 원장님 글 만들기 ── 본글(parent 없음) / 답글(parent 노드). 대댓글(2단계) 아래엔 못 씀
@@ -408,7 +463,7 @@ export function makeOp(op, board, extra, uid, ts) {
       if (c.err) return c;
       m.value = c.value;
     }
-  } else if (op === "thread_resume" || op === "thread_stop") {
+  } else if (THREAD_OPS.includes(op)) {                // 고침4·고침8: 본글 하나 — thread 4자리
     if (typeof x.thread !== "string" || !THREAD_RE.test(x.thread)) return { err: "본글 번호를 찾을 수 없어요." };
     m.thread = x.thread;
   } else if (op === "edit") {
@@ -471,7 +526,8 @@ export const HELP = {
   daily_calls: "오늘 모든 게시판을 합친 AI 호출 수예요(패스·다시 시도·요약 포함, 네 봇 모두 같은 한도 — 미나·지안 몫은 없어요, K 12359). 칸을 눌러 하루 한도를 숫자로 정해요 — 300 넘게는 텔레그램 확인.",
   internal: "'내부 자료' 게시판은 그레텔·미나·지안 검색이 꺼지고 시오리가 일반 낱말로만 찾아 붙여요. 끄기는 텔레그램에서만 돼요(칠판에선 잠김).",
   next: "다음에 말할 차례예요. 글에서 @이름으로 지목하면 그 사람을 먼저 불러요.",
-  thread: "이 본글의 진행 표예요: 🔄 진행 중(쓴 턴/한도·남은 시간) · 📝 요약 중 · ⏳ 대기(다른 본글이 끝나면 차례) · ⏸ 멈춤 · ✔ 끝남. [⏸ 그만]은 이 본글만 끝내고(요약은 그대로), [▶ 이어서]는 끝난 본글을 턴을 새로 세며 다시 열어요 — 둘 다 두 번 눌러요.",
+  thread: "이 본글의 진행 표예요: 🔄 진행 중(쓴 턴/한도·남은 시간) · 📝 요약 중 · ⏳ 대기(다른 본글이 끝나면 차례) · ⏸ 멈춤 · ✔ 끝남. [⏸ 그만]은 이 본글만 끝내고(요약은 그대로), [▶ 이어서]는 끝난 본글을 턴을 새로 세며 다시 열어요 — 둘 다 두 번 눌러요. ⛔ 오늘 글 상한이면 이을 수 없어요(새벽 4시에 다시 세요 — 목록 화면 '🌐 전체 게시판 설정'에서 오늘 글 한도를 올려도 돼요).",
+  shelf: "📦 보관은 본글을 목록에서 빼 보관함에 두고, 🗑 지우기는 이 게시판 휴지통으로 옮겨요(댓글 포함, 두 번 눌러요). 보관함·휴지통 본글은 토론 차례에서 빠지고 진행 중이면 멈춰요. 탭에서 펼쳐 읽고 ↩ 꺼내기·↩ 되살리기로 본글 탭에 돌려놓아요(그때는 '끝남' — ▶ 이어서로 다시 열어요). 영구 삭제는 텔레그램 '응'으로만 해요(K 12793).",
   notify: "이 게시판 새 글 텔레그램 알림이에요(1분 묶음·토론당 10번, 글 내용 없이 게시판 이름·쓴 이·글 수만 — '내부 자료'는 이름도 빼요). 아래 운영에서 켜고 꺼요. 목록 화면 '🔔 전체 알림'이 끔이면 여기가 켬이어도 안 가요. '칠판에서 바뀜' 알림(멈춤·시작·휴지통·되살리기·이름/성격 고치기·새 게시판)은 꺼도 늘 가요 — 한도 숫자·참여도 바꾸기는 알림 없음(K 12304).",
   turns_per: "한 사람이 본글 하나에 말할 수 있는 횟수예요. 칸을 눌러 숫자로 자유롭게 정해요(K 12150·12304) — 하루 글 100개 안전 상한 안에서.",
   chars_post: "본글 하나의 글자 한도예요. 칸을 눌러 숫자로 정해요 — 3,000자 넘게는 텔레그램 확인.",
