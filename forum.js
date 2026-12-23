@@ -10,8 +10,8 @@ import {
   threadNoOf, postNo, threadBadge, checkNumber, STEP, globalCard, powerState, globalPower,
   boardChip, boardMeta,
   archiveMark, shelfCounts, splitShelf, shelfTitle, countReplies,   // 고침8 (K 12793): 본글 보관함·휴지통
-  MOVE_WAIT_MS, MOVE_NOTE, MOVE_FAIL, MOVING_TEXT, moveDone,         // 고침9 (K 12841): 누르자마자 '옮기는 중'
-} from "./forum-logic.js?v=20261223-1";
+  MOVE_WAIT_MS, MOVE_NOTE, MOVE_FAIL, MOVING_TEXT, moveDone, ACT_TEXT, ACT_FAIL,         // 고침9 (K 12841): 누르자마자 '옮기는 중'
+} from "./forum-logic.js?v=20261223-2";
 
 const AI_LIMIT = 500;   // 게시판마다 최근 몇 개만 받기
 const K_LIMIT = 300;
@@ -249,7 +249,7 @@ export function createForum(ctx) {
   function moveBtn(label, cls, op, no, aria, twice) {
     const m = moving.get(no);
     if (m) {
-      const b = btn(m.op === op ? MOVING_TEXT : label, cls + " is-moving", () => {}, aria);
+      const b = btn(m.op === op ? ACT_TEXT[op] || MOVING_TEXT : label, cls + " is-moving", () => {}, aria);
       b.disabled = true;
       b.setAttribute("aria-busy", "true");
       return b;
@@ -258,13 +258,14 @@ export function createForum(ctx) {
   }
   function moveMark(sec, no) {        // 카드 흐리게 + 작은 안내 / 못 옮겼으면 경고 한 줄
     if (moving.has(no)) {
+      if (ACT_TEXT[moving.get(no).op]) return;          // 고침13: 이어서·그만은 자리를 안 옮김 — 단추 글만 바뀜
       sec.classList.add("moving");
       sec.setAttribute("aria-busy", "true");
       const p = el("p", "move-note small", MOVE_NOTE);
       p.setAttribute("role", "status");
       sec.prepend(p);
     } else if (moveFail.has(no)) {
-      const p = el("p", "move-fail small", MOVE_FAIL);
+      const p = el("p", "move-fail small", ACT_TEXT[moveFail.get(no)] ? ACT_FAIL : MOVE_FAIL);
       p.setAttribute("role", "alert");
       sec.prepend(p);
     }
@@ -671,11 +672,11 @@ export function createForum(ctx) {
     tag.addEventListener("click", () => { msg("fb-note", HELP.thread, true); });
     out.push(tag);
     if (b.action === "stop") {
-      out.push(confirmBtn("⏸ 그만", "btn-warn thread-act", () => sendOp("thread_stop", cur, { thread: no }, "fb-note"),
-        `본글 #${no} 만 끝내기 (요약은 그대로)`));
+      out.push(moveBtn("⏸ 그만", "btn-warn thread-act", "thread_stop", no,     // 고침13: 누르자마자 '끝내는 중…'
+        `본글 #${no} 만 끝내기 (요약은 그대로)`, true));
     } else if (b.action === "resume") {
-      out.push(confirmBtn("▶ 이어서", "thread-act", () => sendOp("thread_resume", cur, { thread: no }, "fb-note"),
-        `본글 #${no} 네 명이 한 번씩 더 말하기 (턴·오늘 한도에 안 세요)`));
+      out.push(moveBtn("▶ 이어서", "thread-act", "thread_resume", no,          // 고침13: 누르자마자 '이어서 여는 중…'
+        `본글 #${no} 네 명이 한 번씩 더 말하기 (턴·오늘 한도에 안 세요)`, true));
     }
     if (b.cap) {                                       // 고침8 D (K12747-1): 오늘 글 상한으로 끝난 까닭 ([▶ 이어서]는 그대로 보임 — K 13217)
       const c = el("span", "cap-note", b.cap);

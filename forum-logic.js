@@ -411,7 +411,15 @@ export const MOVING_TEXT = "옮기는 중…";
 const MOVE_TO = { thread_archive: "arc", thread_trash: "del", thread_unarchive: "live", thread_restore: "live" };
 export function moveTarget(op) { return Object.prototype.hasOwnProperty.call(MOVE_TO, op) ? MOVE_TO[op] : null; }
 // 맥 상태(board/state 의 usage)에서 본글이 목표 자리에 왔나 — live = 보관함·휴지통이 아님
+// 고침13 (K 13239): ▶ 이어서·⏸ 그만도 같은 길 — 누를 때의 진행 표(끝남·진행 중)에서 벗어나면 된 것
+const ACT_FROM = { thread_resume: "done", thread_stop: "run" };
+export const ACT_TEXT = { thread_resume: "⏳ 이어서 여는 중…", thread_stop: "⏳ 끝내는 중…" };
+export const ACT_FAIL = "⚠️ 아직 안 바뀌었어요 — 다시 눌러 주세요";
 export function moveDone(state, no, op) {
+  if (Object.prototype.hasOwnProperty.call(ACT_FROM, op)) {
+    const x = isObj(state) && isObj(state.usage) && THREAD_RE.test(no || "") ? state.usage["t" + no] : null;
+    return isObj(x) && x.s !== ACT_FROM[op];
+  }
   const want = moveTarget(op);
   if (!want || !THREAD_RE.test(no || "")) return false;
   return (shelfOf(state, no) || "live") === want;
