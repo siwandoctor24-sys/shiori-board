@@ -11,7 +11,7 @@ import {
   boardChip, boardMeta,
   archiveMark, shelfCounts, splitShelf, shelfTitle, countReplies,   // 고침8 (K 12793): 본글 보관함·휴지통
   MOVE_WAIT_MS, MOVE_NOTE, MOVE_FAIL, MOVING_TEXT, moveDone,         // 고침9 (K 12841): 누르자마자 '옮기는 중'
-} from "./forum-logic.js?v=20261222-2";
+} from "./forum-logic.js?v=20261223-1";
 
 const AI_LIMIT = 500;   // 게시판마다 최근 몇 개만 받기
 const K_LIMIT = 300;
@@ -675,9 +675,9 @@ export function createForum(ctx) {
         `본글 #${no} 만 끝내기 (요약은 그대로)`));
     } else if (b.action === "resume") {
       out.push(confirmBtn("▶ 이어서", "thread-act", () => sendOp("thread_resume", cur, { thread: no }, "fb-note"),
-        `본글 #${no} 다시 열기 (턴을 새로 세요)`));
+        `본글 #${no} 네 명이 한 번씩 더 말하기 (턴·오늘 한도에 안 세요)`));
     }
-    if (b.cap) {                                       // 고침8 D (K12747-1): 오늘 글 상한이라 못 이음 — [▶ 이어서] 대신 까닭
+    if (b.cap) {                                       // 고침8 D (K12747-1): 오늘 글 상한으로 끝난 까닭 ([▶ 이어서]는 그대로 보임 — K 13217)
       const c = el("span", "cap-note", b.cap);
       c.setAttribute("role", "note");
       out.push(c);
