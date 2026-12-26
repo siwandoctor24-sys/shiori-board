@@ -729,6 +729,14 @@ function setChatOpen(open) {
 $("chat-toggle").addEventListener("click", () => setChatOpen(true));
 $("chat-close").addEventListener("click", () => setChatOpen(false));
 
+// 전체화면 (K 13605): 이 화면이 칠판 칸(iframe)을 크게 함 — 칸막이 창 권한은 그대로. 내용이 새로 와도 전체화면은 유지
+if (document.fullscreenEnabled && $("board-frame").requestFullscreen) {
+  $("board-full").hidden = false;
+  $("board-full").addEventListener("click", () => {
+    $("board-frame").requestFullscreen({ navigationUI: "hide" }).catch(() => { $("board-full").textContent = "전체화면 안 됨"; });
+  });
+}
+
 function openRoom(board) {
   currentBoard = board;
   imgCache.clear();
