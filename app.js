@@ -876,15 +876,18 @@ function renderChat(msgs) {
 // 칠판 ↔ 이 화면 말은 sb-* 뿐: 칠판 → 버튼 목록(sb-buttons)·입력창에 글 넣기(sb-fill, 보내기는 원장님 Enter) / 이 화면 → 버튼 눌림(sb-press)
 // 아래 다리(window.sb)를 칠판 내용 앞에 붙여 준다.
 // (K 6682) 바깥 → 칠판: sb-answers(이 방의 칠판 문답 — 원장님 〔칠판 질문 키〕 글과 시오리 〔칠판 답 키〕 글, 글자 데이터만) · sb-key(Esc)
+// (K 13987) 칠판 → 바깥: sb-game(정해진 명령·판 번호만, 아래 gameLine 이 거름) / 바깥 → 칠판: sb-game(보냈나: sent·cancel·wait·fail·no)
 // 칠판 → 바깥: sb-fill 에 키(w:단어 / s:문장) 를 붙일 수 있음 · sb-want(문답 다시 보내 줘)
 const SB_BRIDGE =
-  "<script>(function(){var P=window.parent,O='https://siwandoctor24-sys.github.io',h=null,ha=null,hk=null,last=null;" +
+  "<script>(function(){var P=window.parent,O='https://siwandoctor24-sys.github.io',h=null,ha=null,hk=null,hg=null,last=null;" +
   "window.sb={buttons:function(l){P.postMessage({t:'sb-buttons',buttons:l},'*')}," +
   "onPress:function(f){h=f},fill:function(x,k){P.postMessage({t:'sb-fill',text:String(x),key:k?String(k):''},'*')}," +
-  "onAnswers:function(f){ha=f;if(last)f(last)},onKey:function(f){hk=f}};" +
+  "onAnswers:function(f){ha=f;if(last)f(last)},onKey:function(f){hk=f}," +
+  "game:function(c,i){P.postMessage({t:'sb-game',cmd:String(c),id:String(i)},'*')},onGame:function(f){hg=f}};" +
   "window.addEventListener('message',function(e){if(e.source!==P||e.origin!==O)return;var d=e.data;if(!d)return;" +
   "if(d.t==='sb-press'&&typeof d.id==='string'&&h)h(d.id);" +
   "else if(d.t==='sb-answers'&&Array.isArray(d.items)){last=d.items;if(ha)ha(d.items)}" +
+  "else if(d.t==='sb-game'&&typeof d.r==='string'&&hg)hg(d.r);" +
   "else if(d.t==='sb-key'&&typeof d.key==='string'&&hk)hk(d.key)});" +
   "P.postMessage({t:'sb-want'},'*');})();<\/script>";
 // CSP 를 내용 안에도 한 겹 더(frame.html 것이 document.write 뒤 빠지는 브라우저가 있어도 인터넷 연결은 막히게, 지안 6655 🟡2)
@@ -968,6 +971,42 @@ function setTools(list) {
   bar.hidden = bar.childElementCount === 0;
 }
 
+// ---- 게임 단추 로직 (순수 함수 — 시험이 이 구역만 떼어 돌림, K 13987) ----
+// '세 나라' 방에서만, 정해진 명령과 판 번호 모양만. 확인 창과 보내는 글은 여기 적힌 글자와 다시 만든 번호뿐 — 칠판이 보낸 글자는 안 들어감
+const GAME_BOARD = "merchant";
+const GAME_ASK = {
+  new: "이 판 대신, 기억하고 새 판을 시작할까요?\n도는 중이면 하던 차례까지 받고 멈춰서 몇 분 걸릴 수 있어요.",
+  blank: "이 판 대신, 백지로 새 판을 시작할까요?\n도는 중이면 하던 차례까지 받고 멈춰서 몇 분 걸릴 수 있어요.",
+  more: "이 판을 이어서 더 할까요?",
+  hide: "이 판을 순위표에서 뺄까요?\n기록은 그대로 있고 되돌릴 수 있어요.",
+  unhide: "이 판을 순위표에 되돌릴까요?",
+};
+function gameLine(board, d) {
+  if (board !== GAME_BOARD || !d || typeof d.cmd !== "string" || typeof d.id !== "string") return null;
+  const cmd = Object.keys(GAME_ASK).find((k) => k === d.cmd);
+  const m = /^g([0-9]{4})([0-9]{2})([0-9]{2})-([0-9]{2})([0-9]{2})([0-9]{2})$/.exec(d.id);
+  if (!cmd || !m) return null;
+  return {
+    ask: `[세 나라] ${Number(m[2])}월 ${Number(m[3])}일 ${m[4]}:${m[5]}에 시작한 판\n${GAME_ASK[cmd]}`,
+    text: `〔세 나라〕 ${cmd} g${m[1]}${m[2]}${m[3]}-${m[4]}${m[5]}${m[6]}`,
+  };
+}
+// ---- 게임 단추 로직 끝 ----
+let gameUntil = 0;           // 이때까지 게임 단추를 안 받음 (보낸 뒤 10초, 취소 뒤 2초, 답이 올 때까지는 계속 — 끊긴 사이 쌓인 글이 나중에 가므로)
+function gameAsk(d) {
+  const tell = (r) => { const w = $("board-frame").contentWindow; if (w) w.postMessage({ t: "sb-game", r }, "*"); };
+  const g = gameLine(currentBoard, d);
+  if (!g || !currentUser) { tell("no"); return; }
+  if (Date.now() < gameUntil) { tell("wait"); return; }
+  if (!window.confirm(g.ask)) { gameUntil = Date.now() + 2000; tell("cancel"); return; }
+  gameUntil = Infinity;
+  // 15초 안에 답이 없으면 여기서 알림. 칠판은 '보내는 중…'으로 잠긴 채 두고, 뒤늦게 가면 '전했어요'로 바뀜
+  const late = setTimeout(() => window.alert("[세 나라] 전해졌는지 확인 안 됨.\n다시 누르기 전에 텔레그램으로 확인해 주세요."), 15000);
+  sendMsg(GAME_BOARD, g.text, null)
+    .then(() => { gameUntil = Date.now() + 10000; tell("sent"); }, () => { gameUntil = 0; tell("fail"); })
+    .finally(() => clearTimeout(late));
+}
+
 window.addEventListener("message", (e) => {
   const frame = $("board-frame");
   if (!frame || e.source !== frame.contentWindow) return;   // 칠판 칸이 보낸 것만
@@ -980,6 +1019,8 @@ window.addEventListener("message", (e) => {
     if (now - lastWant < 1000) return;   // 1초에 1번 (지안 6687 작은 것)
     lastWant = now;
     sendQA();
+  } else if (d.t === "sb-game") {
+    gameAsk(d);
   } else if (d.t === "sb-buttons") {
     setTools(d.buttons);
   } else if (d.t === "sb-fill" && typeof d.text === "string") {
