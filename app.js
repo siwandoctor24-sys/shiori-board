@@ -980,6 +980,8 @@ const GAME_ASK = {
   more: "이 판을 이어서 더 할까요?",
   hide: "이 판을 순위표에서 뺄까요?\n기록은 그대로 있고 되돌릴 수 있어요.",
   unhide: "이 판을 순위표에 되돌릴까요?",
+  save: "이 판까지의 장사 수첩·지침·순위표·뺀 판을 세이브할까요?",
+  load: "이 세이브를 불러올까요?\n장사 수첩·지침·순위표·뺀 판이 그때로 돌아가요. 지금 상태는 먼저 저절로 세이브돼요. 새 판은 따로 시작해 주세요.",
 };
 function gameLine(board, d) {
   if (board !== GAME_BOARD || !d || typeof d.cmd !== "string" || typeof d.id !== "string") return null;
@@ -987,7 +989,7 @@ function gameLine(board, d) {
   const m = /^g([0-9]{4})([0-9]{2})([0-9]{2})-([0-9]{2})([0-9]{2})([0-9]{2})$/.exec(d.id);
   if (!cmd || !m) return null;
   return {
-    ask: `[세 나라] ${Number(m[2])}월 ${Number(m[3])}일 ${m[4]}:${m[5]}에 시작한 판\n${GAME_ASK[cmd]}`,
+    ask: `[세 나라] ${Number(m[2])}월 ${Number(m[3])}일 ${m[4]}:${m[5]}에 ${cmd === "load" ? "담은 세이브" : "시작한 판"}\n${GAME_ASK[cmd]}`,
     text: `〔세 나라〕 ${cmd} g${m[1]}${m[2]}${m[3]}-${m[4]}${m[5]}${m[6]}`,
   };
 }
