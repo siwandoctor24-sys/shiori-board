@@ -746,6 +746,7 @@ function openRoom(board) {
   $("chat-error").hidden = true;
   $("room-view").classList.remove("read-only", "report", "chat-open");
   setChatToggle();
+  boardLive = false;         // 다른 방의 칠판에 끼워 넣지 않게 늘 새로 띄움
   setBoardHtml(null);
 
   // 방 제목 = 원장님이 붙인 이름(k_boards) > 시오리 목록 제목 > 속 이름 (목록과 같은 차례, K 7347)
@@ -877,17 +878,20 @@ function renderChat(msgs) {
 // 아래 다리(window.sb)를 칠판 내용 앞에 붙여 준다.
 // (K 6682) 바깥 → 칠판: sb-answers(이 방의 칠판 문답 — 원장님 〔칠판 질문 키〕 글과 시오리 〔칠판 답 키〕 글, 글자 데이터만) · sb-key(Esc)
 // (K 13987) 칠판 → 바깥: sb-game(정해진 명령·판 번호만, 아래 gameLine 이 거름) / 바깥 → 칠판: sb-game(보냈나: sent·cancel·wait·fail·no)
+// (K 14956) 제자리 바꾸기: 칠판이 sb.onContent 를 걸면(sb-live) 새 내용을 칸을 새로 띄우지 않고 sb-content 로 건넴 → 바꿨나(sb-swap ok). 안 건 칠판은 예전대로 새로 띄움
 // 칠판 → 바깥: sb-fill 에 키(w:단어 / s:문장) 를 붙일 수 있음 · sb-want(문답 다시 보내 줘)
 const SB_BRIDGE =
-  "<script>(function(){var P=window.parent,O='https://siwandoctor24-sys.github.io',h=null,ha=null,hk=null,hg=null,last=null;" +
+  "<script>(function(){var P=window.parent,O='https://siwandoctor24-sys.github.io',h=null,ha=null,hk=null,hg=null,hc=null,last=null;" +
   "window.sb={buttons:function(l){P.postMessage({t:'sb-buttons',buttons:l},'*')}," +
   "onPress:function(f){h=f},fill:function(x,k){P.postMessage({t:'sb-fill',text:String(x),key:k?String(k):''},'*')}," +
   "onAnswers:function(f){ha=f;if(last)f(last)},onKey:function(f){hk=f}," +
-  "game:function(c,i){P.postMessage({t:'sb-game',cmd:String(c),id:String(i)},'*')},onGame:function(f){hg=f}};" +
+  "game:function(c,i){P.postMessage({t:'sb-game',cmd:String(c),id:String(i)},'*')},onGame:function(f){hg=f}," +
+  "onContent:function(f){hc=f;P.postMessage({t:'sb-live'},'*')}};" +
   "window.addEventListener('message',function(e){if(e.source!==P||e.origin!==O)return;var d=e.data;if(!d)return;" +
   "if(d.t==='sb-press'&&typeof d.id==='string'&&h)h(d.id);" +
   "else if(d.t==='sb-answers'&&Array.isArray(d.items)){last=d.items;if(ha)ha(d.items)}" +
   "else if(d.t==='sb-game'&&typeof d.r==='string'&&hg)hg(d.r);" +
+  "else if(d.t==='sb-content'&&typeof d.html==='string'){var f=hc;hc=null;try{f&&f(d.html)}catch(x){}P.postMessage({t:'sb-swap',ok:!!hc},'*')}" +
   "else if(d.t==='sb-key'&&typeof d.key==='string'&&hk)hk(d.key)});" +
   "P.postMessage({t:'sb-want'},'*');})();<\/script>";
 // CSP 를 내용 안에도 한 겹 더(frame.html 것이 document.write 뒤 빠지는 브라우저가 있어도 인터넷 연결은 막히게, 지안 6655 🟡2)
@@ -928,6 +932,8 @@ function growInput() {
   el.style.height = Math.min(el.scrollHeight + 2, max) + "px";
 }
 let pendingBoard = null;     // frame.html 이 준비되면 보낼 문서
+let boardLive = false;       // 지금 칠판이 제자리 바꾸기를 하나 (sb-live). 새로 띄우면 다시 꺼짐
+let swapLate = 0;            // 3초 안에 바꿨다는 답이 없으면 새로 띄움
 function setBoardHtml(html) {
   const frame = $("board-frame");
   const inner = (typeof html === "string" && html.length > 0)
@@ -935,7 +941,16 @@ function setBoardHtml(html) {
     : '<p class="empty">칠판이 아직 비어 있어요.</p>';
   pendingBoard = BOARD_HEAD + inner + BOARD_TAIL;
   setTools([]);
-  frame.src = FRAME_URL + "&n=" + Date.now();   // 매번 새로 띄워 옛 칠판 스크립트를 지움(# 만 바꾸면 안 새로 뜸)
+  clearTimeout(swapLate);
+  if (boardLive) {
+    frame.contentWindow.postMessage({ t: "sb-content", html: inner }, "*");
+    swapLate = setTimeout(loadBoard, 3000);
+  } else loadBoard();
+}
+function loadBoard() {
+  clearTimeout(swapLate);
+  boardLive = false;
+  $("board-frame").src = FRAME_URL + "&n=" + Date.now();   // 매번 새로 띄워 옛 칠판 스크립트를 지움(# 만 바꾸면 안 새로 뜸)
 }
 
 // 칠판이 알려 준 버튼 → 입력창 위 작은 한 줄 (K 6650). 글자로만 그림, 12개·12자까지.
@@ -1016,6 +1031,10 @@ window.addEventListener("message", (e) => {
   if (!d || typeof d.t !== "string") return;
   if (d.t === "sb-ready") {
     if (pendingBoard !== null) frame.contentWindow.postMessage({ t: "sb-load", html: pendingBoard }, "*");
+  } else if (d.t === "sb-live") {
+    boardLive = true;
+  } else if (d.t === "sb-swap") {
+    if (d.ok === true) clearTimeout(swapLate); else loadBoard();
   } else if (d.t === "sb-want") {
     const now = Date.now();
     if (now - lastWant < 1000) return;   // 1초에 1번 (지안 6687 작은 것)
